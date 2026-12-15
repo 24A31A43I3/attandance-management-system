@@ -1,0 +1,217 @@
+const hodService = require('../services/hodService');
+const reportService = require('../services/reportService');
+const { getTodayIST, isValidDateString } = require('../utils/dateUtils');
+const AppError = require('../utils/AppError');
+
+function validateOptionalDate(dateStr, label = 'date') {
+  if (dateStr && !isValidDateString(dateStr)) {
+    throw new AppError(`Invalid ${label} format. Expected YYYY-MM-DD.`, 400);
+  }
+}
+
+async function getOverview(req, res, next) {
+  try {
+    validateOptionalDate(req.query.date);
+    const data = await hodService.getDepartmentOverview({
+      date: req.query.date || getTodayIST(),
+      year: req.query.year,
+      sectionCode: req.query.sectionCode,
+      session: req.query.session,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getSectionAbsentees(req, res, next) {
+  try {
+    validateOptionalDate(req.query.date);
+    const data = await hodService.getSectionAbsentees({
+      sectionCode: req.params.sectionCode,
+      date: req.query.date || getTodayIST(),
+      session: req.query.session,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getDailyReport(req, res, next) {
+  try {
+    validateOptionalDate(req.query.startDate, 'startDate');
+    validateOptionalDate(req.query.endDate, 'endDate');
+
+    const data = await hodService.getDailyReport({
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      year: req.query.year,
+      sectionCode: req.query.sectionCode,
+      session: req.query.session,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportCSV(req, res, next) {
+  try {
+    validateOptionalDate(req.query.date);
+    const date = req.query.date || getTodayIST();
+    const csv = await reportService.generateCSVReport({
+      date,
+      year: req.query.year,
+      sectionCode: req.query.sectionCode,
+      session: req.query.session,
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="ai-dept-attendance-${date}.csv"`
+    );
+    res.status(200).send(csv);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function exportExcel(req, res, next) {
+  try {
+    validateOptionalDate(req.query.date);
+    const date = req.query.date || getTodayIST();
+    const buffer = await reportService.generateExcelReport({
+      date,
+      year: req.query.year,
+      sectionCode: req.query.sectionCode,
+      session: req.query.session,
+    });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="ai-dept-attendance-${date}.xlsx"`
+    );
+    res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function getDayAttendanceRecords(req, res, next) {
+  try {
+    validateOptionalDate(req.query.date);
+    const data = await hodService.getDayAttendanceRecords({
+      date: req.query.date || getTodayIST(),
+      year: req.query.year,
+      sectionCode: req.query.sectionCode,
+      status: req.query.status ? String(req.query.status).toUpperCase() : undefined,
+      search: req.query.search,
+      session: req.query.session,
+    });
+
+    res.status(200).json({
+      success: true,
+      data,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function listStaff(_req, res, next) {
+  try {
+    const users = await hodService.listDepartmentStaff();
+    res.status(200).json({ success: true, data: { users } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function createTeacher(req, res, next) {
+  try {
+    const user = await hodService.createTeacherAccount(req.body);
+    res.status(201).json({
+      success: true,
+      message: `Teacher account "${user.username}" created successfully`,
+      data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function assignRepByRoll(req, res, next) {
+  try {
+    const result = await hodService.assignRepByRollNumber(req.body);
+    res.status(201).json({
+      success: true,
+      message: `${result.user.role} access granted to ${result.student.rollNumber} (${result.student.sectionCode})`,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function toggleStaffStatus(req, res, next) {
+  try {
+    const user = await hodService.toggleStaffStatus(req.params.id, req.body.isActive);
+    res.status(200).json({
+      success: true,
+      message: 'Account status updated',
+      data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function allotClassTeacher(req, res, next) {
+  try {
+    const section = await hodService.allotSectionClassTeacher({
+      sectionCode: req.params.sectionCode,
+      teacherId: req.body.teacherId || null,
+    });
+    res.status(200).json({
+      success: true,
+      message: section.classTeacherName
+        ? `Allotted ${section.classTeacherName} as Class Teacher for ${section.code}`
+        : `Cleared Class Teacher allotment for ${section.code}`,
+      data: { section },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+module.exports = {
+  getOverview,
+  getSectionAbsentees,
+  getDailyReport,
+  getDayAttendanceRecords,
+  exportCSV,
+  exportExcel,
+  listStaff,
+  createTeacher,
+  assignRepByRoll,
+  toggleStaffStatus,
+  allotClassTeacher,
+};

@@ -1,0 +1,779 @@
+document.addEventListener('DOMContentLoaded', async () => {
+  const user = await initAuthenticatedLayout({
+    allowedRoles: ['HOD', 'ADMIN'],
+    pageTitle: 'HOD Department Analytics',
+    activeNav: 'hod',
+  });
+  if (!user) return;
+
+  const absModal = new bootstrap.Modal(document.getElementById('absenteesModal'));
+
+  async function initDates() {
+    const health = await apiRequest('/health');
+    const today = health.todayIST;
+    document.getElementById('hodDateFilter').value = today;
+    document.getElementById('dailyStartDate').value = today;
+    document.getElementById('dailyEndDate').value = today;
+
+    try {
+      const stuRes = await apiRequest('/students');
+      const dl = document.getElementById('hodStudentRollDatalist');
+      if (dl && stuRes?.data?.students) {
+        dl.innerHTML = stuRes.data.students
+          .map((s) => `<option value="${escapeHtml(s.rollNumber)}">${escapeHtml(s.sectionCode)} - ${escapeHtml(s.name || '')}</option>`)
+          .join('');
+      }
+    } catch {
+      // Non-blocking autocomplete
+    }
+  }
+
+  function getFilterParams() {
+    const params = new URLSearchParams();
+    const date = document.getElementById('hodDateFilter').value;
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionCode = document.getElementById('hodSectionFilter').value;
+    if (date) params.set('date', date);
+    if (year) params.set('year', year);
+    if (sectionCode) params.set('sectionCode', sectionCode);
+    return params;
+  }
+
+  async function loadOverview() {
+    try {
+      setLoading(true);
+      const params = getFilterParams();
+      const dateVal = document.getElementById('hodDateFilter').value;
+      const sectionFilterVal = document.getElementById('hodSectionFilter').value;
+
+      const [res, summaryRes] = await Promise.all([
+        apiRequest(`/hod/overview?${params.toString()}`),
+        sectionFilterVal
+          ? apiRequest(`/hod/overview?date=${encodeURIComponent(dateVal)}`)
+          : Promise.resolve(null),
+      ]);
+
+      const { department, sections, date } = res.data;
+      const summaryData = summaryRes ? summaryRes.data : res.data;
+      const allThreeSections = summaryData.sections;
+      const summaryDept = summaryData.department;
+
+      document.getElementById('hodDeptStrength').textContent = department.totalDepartmentStrength;
+      document.getElementById('hodPresent').textContent = department.presentCount;
+      document.getElementById('hodAbsent').textContent = department.absentCount;
+      document.getElementById('hodPct').textContent = `${department.attendancePercentage}%`;
+      document.getElementById('hodSectionsFinalized').textContent =
+        `${department.finalizedSectionsCount} / ${department.totalSectionsCount} sections finalized`;
+      document.getElementById('hodMarkedMeta').textContent = `${department.markedCount} marked on ${date}`;
+
+      // 4 Summary Blocks: 3 independent section blocks (III-A, III-B, III-C) + 4th Total Present / 216 block
+      const sectionBlocksHtml = allThreeSections
+        .map(
+          (sec) => `
+        <div class="col-lg-3 col-md-6">
+          <div class="card h-100">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0">${escapeHtml(sec.code)}</h6>
+                ${
+                  sec.isFinalized
+                    ? `<span class="badge text-bg-success">${sec.attendancePercentage}%</span>`
+                    : '<span class="badge text-bg-warning">Pending</span>'
+                }
+              </div>
+              <div class="fs-5 fw-bold text-success mb-1">${sec.presentCount} <span class="fs-6 fw-normal text-muted">/ ${sec.totalStudents}</span></div>
+              <div class="progress mb-2" style="height: 8px;">
+                <div class="progress-bar bg-success" style="width: ${sec.attendancePercentage}%"></div>
+              </div>
+              <div class="d-flex justify-content-between small text-muted">
+                <span class="text-danger">Absent: <strong>${sec.absentCount}</strong></span>
+                <span>${sec.isFinalized ? 'Finalized' : 'Not Submitted'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+
+      const totalBlockHtml = `
+        <div class="col-lg-3 col-md-6">
+          <div class="card h-100 border-primary border-opacity-50 bg-primary bg-opacity-10">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0 text-primary">Total III Year</h6>
+                <span class="badge text-bg-primary">${summaryDept.attendancePercentage}%</span>
+              </div>
+              <div class="fs-5 fw-bold text-primary mb-1">${summaryDept.presentCount} <span class="fs-6 fw-normal text-muted">/ ${summaryDept.totalDepartmentStrength}</span></div>
+              <div class="progress mb-2" style="height: 8px;">
+                <div class="progress-bar bg-primary" style="width: ${
+                  summaryDept.totalDepartmentStrength > 0
+                    ? Number(((summaryDept.presentCount / summaryDept.totalDepartmentStrength) * 100).toFixed(2))
+                    : 0
+                }%"></div>
+              </div>
+              <div class="d-flex justify-content-between small text-muted">
+                <span class="text-danger">Absent: <strong>${summaryDept.absentCount}</strong></span>
+                <span>Finalized: ${summaryDept.finalizedSectionsCount}/${summaryDept.totalSectionsCount}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('yearComparisonRow').innerHTML = sectionBlocksHtml + totalBlockHtml;
+
+      // Section cards (without prefixes)
+      document.getElementById('sectionsGrid').innerHTML = sections
+        .map(
+          (sec) => `
+        <div class="col-md-4 col-sm-6">
+          <div class="card section-card-clickable h-100" data-section="${escapeHtml(sec.code)}">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="fw-bold mb-0">${escapeHtml(sec.code)}</h5>
+                ${
+                  sec.isFinalized
+                    ? `<span class="badge text-bg-success">${sec.attendancePercentage}%</span>`
+                    : '<span class="badge text-bg-warning">Pending</span>'
+                }
+              </div>
+              <div class="small text-muted mb-2">Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` &bull; Class Teacher: <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}</div>
+              <div class="d-flex justify-content-between small">
+                <span class="text-success fw-semibold">Present: ${sec.presentCount}</span>
+                <span class="text-danger fw-semibold">Absent: ${sec.absentCount}</span>
+                <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
+              </div>
+              <div class="small text-muted mt-2 border-top pt-2">
+                ${
+                  sec.submittedByName
+                    ? `Submitted by ${escapeHtml(sec.submittedByName)} (${escapeHtml(sec.submittedByRole)})`
+                    : 'Not submitted yet'
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  let modalRecords = [];
+
+  function renderSectionModalTable(filterStatus = 'ALL') {
+    const filtered = modalRecords.filter((r) => filterStatus === 'ALL' || r.status === filterStatus);
+    const tbody = document.getElementById('secModalTableBody');
+    if (!tbody) return;
+    if (filtered.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">No students match this filter.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filtered
+      .map(
+        (r, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td><span class="roll-chip">${escapeHtml(r.rollNumber)}</span></td>
+        <td>${escapeHtml(r.name || '-')}</td>
+        <td>${renderStatusBadge(r.status)}</td>
+        <td class="small">${
+          r.isModifiedByTeacher
+            ? `Modified: ${escapeHtml(r.correctionReason)}`
+            : r.submittedByName
+              ? `${escapeHtml(r.submittedByName)} (${escapeHtml(r.submittedByRole)})`
+              : '-'
+        }</td>
+      </tr>
+    `
+      )
+      .join('');
+  }
+
+  document.getElementById('sectionsGrid').addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-section]');
+    if (!card) return;
+    const sectionCode = card.getAttribute('data-section');
+    const date = document.getElementById('hodDateFilter').value;
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(
+        `/attendance/section?sectionCode=${encodeURIComponent(sectionCode)}&date=${encodeURIComponent(date)}`
+      );
+      const data = res.data;
+      modalRecords = data.records;
+
+      document.getElementById('absModalTitle').textContent =
+        `${data.section.code} Attendance Roster (${data.date})`;
+
+      const body = document.getElementById('absModalBody');
+      body.innerHTML = `
+        <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex gap-3 small text-muted">
+            <span>Total: <strong>${data.counts.total}</strong></span>
+            <span class="text-success">Present: <strong>${data.counts.present}</strong></span>
+            <span class="text-danger">Absent: <strong>${data.counts.absent}</strong></span>
+            <span class="text-warning">Not Marked: <strong>${data.counts.notMarked}</strong></span>
+          </div>
+          <div class="btn-group btn-group-sm" id="secModalFilterGroup">
+            <button type="button" class="btn btn-primary active" data-filter="ALL">All (${data.counts.total})</button>
+            <button type="button" class="btn btn-outline-success" data-filter="PRESENT">Present (${data.counts.present})</button>
+            <button type="button" class="btn btn-outline-danger" data-filter="ABSENT">Absent (${data.counts.absent})</button>
+          </div>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr><th>#</th><th>Roll Number</th><th>Name</th><th>Status</th><th>Origin / Notes</th></tr>
+            </thead>
+            <tbody id="secModalTableBody"></tbody>
+          </table>
+        </div>
+      `;
+
+      document.getElementById('secModalFilterGroup').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('button[data-filter]');
+        if (!btn) return;
+        renderSectionModalTable(btn.getAttribute('data-filter'));
+      });
+
+      renderSectionModalTable('ALL');
+      absModal.show();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  async function loadDayRecords() {
+    const params = getFilterParams();
+    const status = document.getElementById('hodDayStatusFilter').value;
+    const search = document.getElementById('hodDayRollSearch').value.trim().toUpperCase();
+    if (status && status !== 'ALL') params.set('status', status);
+    if (search) params.set('search', search);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/hod/attendance-records?${params.toString()}`);
+      const { records, totalCount, presentCount, absentCount, date } = res.data;
+      document.getElementById('hodDayRecordsSummary').textContent =
+        `${date}: ${totalCount} record(s) (Present: ${presentCount}, Absent: ${absentCount})`;
+
+      const tbody = document.getElementById('hodDayRecordsBody');
+      if (records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No attendance records found for the selected filters.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = records
+        .map(
+          (r, i) => `
+        <tr>
+          <td class="text-muted small">${i + 1}</td>
+          <td><a href="#roll-history" class="roll-chip text-decoration-none roll-history-link" data-roll="${escapeHtml(r.rollNumber)}" title="View full attendance history">${escapeHtml(r.rollNumber)}</a></td>
+          <td>${escapeHtml(r.name || '-')}</td>
+          <td>${escapeHtml(r.sectionCode)}</td>
+          <td>${escapeHtml(r.date)}</td>
+          <td>${renderStatusBadge(r.status)}</td>
+          <td class="small">${
+            r.isModifiedByTeacher
+              ? `Teacher Correction: ${escapeHtml(r.correctionReason)}`
+              : `${escapeHtml(r.submittedByName)} (${escapeHtml(r.submittedByRole)})`
+          }</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodDayRecordsTabBtn').addEventListener('click', loadDayRecords);
+  document.getElementById('loadDayRecordsBtn').addEventListener('click', loadDayRecords);
+
+  async function lookupRollHistory(roll) {
+    const normalized = String(roll || '').trim().toUpperCase();
+    if (!normalized) return;
+    document.getElementById('hodRollHistoryInput').value = normalized;
+    const container = document.getElementById('hodRollHistoryResult');
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/attendance/student/${encodeURIComponent(normalized)}`);
+      const { student, summary, records } = res.data;
+
+      container.innerHTML = `
+        <div class="card mb-3">
+          <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+              <h5 class="fw-bold mb-1">${escapeHtml(student.rollNumber)} ${student.name ? `- ${escapeHtml(student.name)}` : ''}</h5>
+              <span class="badge text-bg-primary">${escapeHtml(student.sectionCode)}</span>
+              <span class="badge text-bg-light border text-dark">${escapeHtml(student.year)} Year</span>
+            </div>
+            <div class="d-flex gap-4 text-center">
+              <div><div class="small text-muted">Total Days</div><div class="fw-bold fs-5">${summary.totalClasses}</div></div>
+              <div><div class="small text-success">Present</div><div class="fw-bold fs-5 text-success">${summary.presentCount}</div></div>
+              <div><div class="small text-danger">Absent</div><div class="fw-bold fs-5 text-danger">${summary.absentCount}</div></div>
+              <div><div class="small text-primary">Percentage</div><div class="fw-bold fs-5 text-primary">${summary.attendancePercentage}%</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr><th>Date</th><th>Session</th><th>Status</th><th>Submitted By</th><th>Correction Info</th></tr>
+              </thead>
+              <tbody>
+                ${
+                  records.length === 0
+                    ? '<tr><td colspan="5" class="text-center py-4 text-muted">No attendance records found for this roll number yet.</td></tr>'
+                    : records
+                        .map(
+                          (r) => `
+                  <tr>
+                    <td class="fw-semibold">${escapeHtml(r.date)}</td>
+                    <td>${escapeHtml(r.session)}</td>
+                    <td>${renderStatusBadge(r.status)}</td>
+                    <td>${escapeHtml(r.submittedByName)} (${escapeHtml(r.submittedByRole)})</td>
+                    <td>${r.isModifiedByTeacher ? `<span class="text-info-emphasis">Modified: ${escapeHtml(r.correctionReason)}</span>` : '-'}</td>
+                  </tr>
+                `
+                        )
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      container.innerHTML = `<div class="alert alert-danger">${escapeHtml(err.message)}</div>`;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodDayRecordsBody').addEventListener('click', (e) => {
+    const link = e.target.closest('.roll-history-link');
+    if (!link) return;
+    e.preventDefault();
+    const roll = link.getAttribute('data-roll');
+    window.location.hash = '#roll-history';
+    lookupRollHistory(roll);
+  });
+
+  document.getElementById('hodRollHistoryForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const roll = document.getElementById('hodRollHistoryInput').value.trim().toUpperCase();
+    await lookupRollHistory(roll);
+  });
+
+  async function loadDailyReport() {
+    const startDate = document.getElementById('dailyStartDate').value;
+    const endDate = document.getElementById('dailyEndDate').value;
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionCode = document.getElementById('hodSectionFilter').value;
+
+    const params = new URLSearchParams();
+    if (startDate) params.set('startDate', startDate);
+    if (endDate) params.set('endDate', endDate);
+    if (year) params.set('year', year);
+    if (sectionCode) params.set('sectionCode', sectionCode);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/hod/daily-report?${params.toString()}`);
+      const tbody = document.getElementById('dailyReportBody');
+      if (res.data.records.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No attendance records found for this range.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = res.data.records
+        .map(
+          (r) => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(r.date)}</td>
+          <td>${escapeHtml(r.sectionCode)}</td>
+          <td>${escapeHtml(r.year)}</td>
+          <td>${r.totalMarked}</td>
+          <td class="text-success fw-semibold">${r.presentCount}</td>
+          <td class="text-danger fw-semibold">${r.absentCount}</td>
+          <td><span class="badge text-bg-primary">${r.attendancePercentage}%</span></td>
+          <td>${r.teacherCorrections}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodApplyFilterBtn').addEventListener('click', async () => {
+    await loadOverview();
+    if (document.getElementById('hodDayRecordsTab').classList.contains('active')) {
+      await loadDayRecords();
+    } else if (document.getElementById('hodDailyTab').classList.contains('active')) {
+      await loadDailyReport();
+    }
+  });
+  document.getElementById('hodDailyTabBtn').addEventListener('click', loadDailyReport);
+  document.getElementById('loadDailyReportBtn').addEventListener('click', loadDailyReport);
+
+  document.getElementById('downloadCsvBtn').addEventListener('click', () => {
+    const params = getFilterParams();
+    window.location.href = `/api/hod/export/csv?${params.toString()}`;
+  });
+
+  document.getElementById('downloadExcelBtn').addEventListener('click', () => {
+    const params = getFilterParams();
+    window.location.href = `/api/hod/export/excel?${params.toString()}`;
+  });
+
+  await initDates();
+  await loadOverview();
+
+  function syncSidebarActive(hash) {
+    const sidebar = document.getElementById('appSidebar');
+    if (!sidebar) return;
+    sidebar.querySelectorAll('.nav-link').forEach((link) => {
+      const href = link.getAttribute('href') || '';
+      const matches = hash ? href.endsWith(hash) : href === '/hod.html';
+      link.classList.toggle('active', matches);
+    });
+  }
+
+  document.getElementById('hodMainTabs')?.addEventListener('shown.bs.tab', (e) => {
+    const target = e.target.getAttribute('data-bs-target');
+    if (target === '#hodSectionsTab') syncSidebarActive('');
+    else if (target === '#hodDayRecordsTab') syncSidebarActive('#day-records');
+    else if (target === '#hodRollHistoryTab') syncSidebarActive('#roll-history');
+    else if (target === '#hodDailyTab') syncSidebarActive('#daily-reports');
+  });
+
+  function setActivePaneOnly(targetPaneId) {
+    document.querySelectorAll('.tab-content .tab-pane').forEach((pane) => {
+      const isTarget = pane.id === targetPaneId;
+      pane.classList.toggle('show', isTarget);
+      pane.classList.toggle('active', isTarget);
+    });
+  }
+
+  // Manage Staff & CR/GR
+  async function loadStaffManagement() {
+    try {
+      setLoading(true);
+      const res = await apiRequest('/hod/staff');
+      const tbody = document.getElementById('hodStaffTableBody');
+      tbody.innerHTML = res.data.users
+        .map(
+          (u) => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(u.name)}</td>
+          <td class="font-monospace small">${escapeHtml(u.username)}</td>
+          <td class="small">${escapeHtml(u.email)}</td>
+          <td><span class="badge text-bg-primary">${escapeHtml(u.role)}</span></td>
+          <td>${u.assignedSection ? escapeHtml(u.assignedSection) : 'All'}</td>
+          <td>${u.isActive ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>'}</td>
+          <td class="text-end">
+            <button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-staff-btn" data-id="${u._id}" data-active="${u.isActive}">
+              ${u.isActive ? 'Deactivate' : 'Activate'}
+            </button>
+          </td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodAddTeacherForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      setLoading(true);
+      await apiRequest('/hod/staff/teacher', {
+        method: 'POST',
+        body: {
+          name: document.getElementById('htName').value.trim(),
+          username: document.getElementById('htUsername').value.trim().toLowerCase(),
+          email: document.getElementById('htEmail').value.trim().toLowerCase(),
+          password: document.getElementById('htPassword').value,
+        },
+      });
+      e.target.reset();
+      showToast('Teacher account created successfully.', 'success');
+      await loadStaffManagement();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('hodAssignRepForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      setLoading(true);
+      const res = await apiRequest('/hod/staff/assign-rep', {
+        method: 'POST',
+        body: {
+          role: document.getElementById('hrRole').value,
+          rollNumber: document.getElementById('hrRollNumber').value.trim().toUpperCase(),
+          name: document.getElementById('hrName').value.trim(),
+          password: document.getElementById('hrPassword').value,
+        },
+      });
+      e.target.reset();
+      showToast(res.message, 'success');
+      await loadStaffManagement();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('hodStaffTableBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.toggle-staff-btn');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const currentlyActive = btn.getAttribute('data-active') === 'true';
+    try {
+      setLoading(true);
+      await apiRequest(`/hod/staff/${id}/status`, {
+        method: 'PATCH',
+        body: { isActive: !currentlyActive },
+      });
+      showToast('Account status updated.', 'success');
+      await loadStaffManagement();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  // Class Teacher Allotment & Section Student Data
+  let manageSecStudentsCache = [];
+
+  async function loadSectionManagement() {
+    try {
+      setLoading(true);
+      const [secRes, staffRes] = await Promise.all([
+        apiRequest('/sections'),
+        apiRequest('/hod/staff'),
+      ]);
+      const teachers = staffRes.data.users.filter((u) => u.role === 'TEACHER' && u.isActive);
+      const grid = document.getElementById('hodAllotTeacherGrid');
+
+      grid.innerHTML = secRes.data.sections
+        .map(
+          (sec) => `
+        <div class="col-md-4">
+          <div class="card h-100">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="fw-bold mb-0">${escapeHtml(sec.code)}</h5>
+                <span class="badge text-bg-light border text-dark">${sec.registeredCount} Students</span>
+              </div>
+              <div class="small text-muted mb-2">
+                Current Class Teacher: <strong>${sec.classTeacherName ? escapeHtml(sec.classTeacherName) : 'Not Allotted'}</strong>
+              </div>
+              <div class="input-group input-group-sm">
+                <select class="form-select allot-teacher-select" data-section="${escapeHtml(sec.code)}">
+                  <option value="">-- Any Teacher (Unassigned) --</option>
+                  ${teachers
+                    .map(
+                      (t) =>
+                        `<option value="${t._id}" ${sec.classTeacher === t._id ? 'selected' : ''}>${escapeHtml(t.name)} (${escapeHtml(t.username)})</option>`
+                    )
+                    .join('')}
+                </select>
+                <button class="btn btn-primary allot-teacher-btn" data-section="${escapeHtml(sec.code)}">Allot</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+
+      await loadManageSectionStudents();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodAllotTeacherGrid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.allot-teacher-btn');
+    if (!btn) return;
+    const sectionCode = btn.getAttribute('data-section');
+    const select = document.querySelector(`.allot-teacher-select[data-section="${sectionCode}"]`);
+    const teacherId = select ? select.value : '';
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/hod/sections/${encodeURIComponent(sectionCode)}/allot-teacher`, {
+        method: 'PATCH',
+        body: { teacherId: teacherId || null },
+      });
+      showToast(res.message, 'success');
+      await loadSectionManagement();
+      await loadOverview();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  function renderManageSectionStudents() {
+    const q = document.getElementById('manageSecSearch').value.trim().toLowerCase();
+    const filtered = manageSecStudentsCache.filter(
+      (s) =>
+        !q ||
+        s.rollNumber.toLowerCase().includes(q) ||
+        (s.name || '').toLowerCase().includes(q)
+    );
+    const tbody = document.getElementById('manageSecStudentsBody');
+    tbody.innerHTML = filtered
+      .map(
+        (s, i) => `
+      <tr>
+        <td class="text-muted small">${i + 1}</td>
+        <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+        <td>
+          <input type="text" class="form-control form-control-sm student-name-input" data-id="${s._id}" value="${escapeHtml(s.name || '')}" />
+        </td>
+        <td class="text-end">
+          <button class="btn btn-sm btn-outline-primary save-student-btn" data-id="${s._id}">Save</button>
+        </td>
+      </tr>
+    `
+      )
+      .join('');
+  }
+
+  async function loadManageSectionStudents() {
+    const sectionCode = document.getElementById('manageSecSelect').value;
+    const res = await apiRequest(`/students?sectionCode=${encodeURIComponent(sectionCode)}`);
+    manageSecStudentsCache = res.data.students;
+    renderManageSectionStudents();
+  }
+
+  document.getElementById('manageSecSelect').addEventListener('change', loadManageSectionStudents);
+  document.getElementById('manageSecSearch').addEventListener('input', renderManageSectionStudents);
+
+  document.getElementById('manageSecStudentsBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.save-student-btn');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const input = document.querySelector(`.student-name-input[data-id="${id}"]`);
+    try {
+      setLoading(true);
+      await apiRequest(`/students/${id}`, {
+        method: 'PATCH',
+        body: { name: input ? input.value.trim() : '' },
+      });
+      showToast('Student record updated.', 'success');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  function handleHodHashNavigation() {
+    const hash = window.location.hash;
+    syncSidebarActive(hash);
+
+    const overviewEl = document.getElementById('hodOverviewSection');
+    const filterBarEl = document.getElementById('hodFilterBar');
+    const tabsBarEl = document.getElementById('hodMainTabs');
+
+    if (hash === '#day-records') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.remove('d-none');
+      setActivePaneOnly('hodDayRecordsTab');
+      loadDayRecords();
+      return;
+    }
+
+    if (hash === '#roll-history') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodRollHistoryTab');
+      setTimeout(() => document.getElementById('hodRollHistoryInput')?.focus(), 100);
+      return;
+    }
+
+    if (hash === '#daily-reports') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodDailyTab');
+      loadDailyReport();
+      return;
+    }
+
+    if (hash === '#manage-staff') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodManageStaffTab');
+      loadStaffManagement();
+      return;
+    }
+
+    if (hash === '#manage-sections') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodManageSectionsTab');
+      loadSectionManagement();
+      return;
+    }
+
+    // Default: Overview & Summary (or #section-III-A / III-B / III-C)
+    overviewEl?.classList.remove('d-none');
+    tabsBarEl?.classList.remove('d-none');
+    filterBarEl?.classList.remove('d-none');
+    const overviewTabBtn = document.querySelector('button[data-bs-target="#hodSectionsTab"]');
+    if (overviewTabBtn) {
+      bootstrap.Tab.getOrCreateInstance(overviewTabBtn).show();
+    } else {
+      setActivePaneOnly('hodSectionsTab');
+    }
+
+    if (hash.startsWith('#section-')) {
+      const secCode = hash.replace('#section-', '');
+      const card = document.querySelector(`[data-section="${secCode}"]`);
+      if (card) card.click();
+    }
+  }
+
+  window.addEventListener('hashchange', handleHodHashNavigation);
+  handleHodHashNavigation();
+});

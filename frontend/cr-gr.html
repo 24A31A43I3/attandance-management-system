@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CR/GR Attendance | AI Department Attendance</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="/css/styles.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="appSidebar" class="sidebar"></aside>
+    <div class="main-wrapper">
+      <header id="appTopbar" class="topbar"></header>
+      <main class="content-area">
+        <!-- Section Banner & Counts -->
+        <div class="row g-3 mb-4">
+          <div class="col-md-3 col-6">
+            <div class="stat-card">
+              <div class="stat-label">Assigned Section</div>
+              <div class="stat-value text-primary" id="statSection">-</div>
+              <div class="small text-muted" id="statDate">Date: -</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="stat-card">
+              <div class="stat-label">Present</div>
+              <div class="stat-value text-success" id="statPresent">0</div>
+              <div class="small text-muted">Confirmed Present</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="stat-card">
+              <div class="stat-label">Absent</div>
+              <div class="stat-value text-danger" id="statAbsent">0</div>
+              <div class="small text-muted">Confirmed Absent</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-6">
+            <div class="stat-card">
+              <div class="stat-label">Not Marked</div>
+              <div class="stat-value text-warning" id="statNotMarked">0</div>
+              <div class="small text-muted">Must be 0 to finalize</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Finalized Alert -->
+        <div id="finalizedBanner" class="alert alert-info d-none mb-4">
+          <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+              <i class="bi bi-lock-fill me-2"></i>
+              <strong>Attendance Finalized:</strong> Today's attendance for this section has already been submitted and locked.
+              CR/GR cannot overwrite finalized records. Contact a Teacher for any corrections.
+            </div>
+            <span class="badge text-bg-primary" id="finalizedMetaBadge"></span>
+          </div>
+        </div>
+
+        <!-- Suffix Entry Card -->
+        <div class="card mb-4" id="suffixEntryCard">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="fw-bold"><i class="bi bi-pencil-square me-2 text-primary"></i>Step 1: Enter 2-Character Roll Number Suffixes</span>
+          </div>
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-lg-8">
+                <label for="suffixTextarea" class="form-label fw-semibold">
+                  Enter last 2 characters separated by commas or new lines
+                </label>
+                <textarea
+                  id="suffixTextarea"
+                  class="form-control font-monospace"
+                  rows="3"
+                  placeholder="Example: D3, D5, D6, D7, D8, D9, E0, E2, E5"
+                ></textarea>
+                <div class="form-text">
+                  Enter 2-character suffixes (e.g., <code>01, D3, J8</code>). For lateral-entry (<code>25A35A43xx</code>), enter <code>le-01, le-02</code> or <code>le01, le02</code> (or full roll number). Remaining students stay <strong>Not Marked</strong> for explicit review.
+                </div>
+              </div>
+              <div class="col-lg-4 d-flex flex-column justify-content-between">
+                <div>
+                  <label class="form-label fw-semibold">Apply Status to Entered Suffixes</label>
+                  <div class="btn-group w-100 mb-3" role="group">
+                    <input type="radio" class="btn-check" name="bulkStatus" id="bulkPresent" value="PRESENT" checked />
+                    <label class="btn btn-outline-success" for="bulkPresent">
+                      <i class="bi bi-check-circle me-1"></i> Present
+                    </label>
+                    <input type="radio" class="btn-check" name="bulkStatus" id="bulkAbsent" value="ABSENT" />
+                    <label class="btn btn-outline-danger" for="bulkAbsent">
+                      <i class="bi bi-x-circle me-1"></i> Absent
+                    </label>
+                  </div>
+                </div>
+                <button id="previewBtn" class="btn btn-primary w-100 fw-semibold">
+                  <i class="bi bi-eye me-1"></i> Generate Roll Numbers &amp; Preview
+                </button>
+              </div>
+            </div>
+
+            <div id="previewErrorBox" class="alert alert-danger mt-3 d-none"></div>
+
+            <div id="generatedPreviewBox" class="mt-3 p-3 bg-light rounded border d-none">
+              <div class="fw-semibold small text-muted mb-2">
+                Generated Full Roll Numbers Preview (<span id="generatedCount">0</span>):
+              </div>
+              <div id="generatedChips" class="d-flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 72-Student Review Table -->
+        <div class="card">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+              <span class="fw-bold"><i class="bi bi-people-fill me-2 text-primary"></i>Step 2: Review All <span id="totalStudentsHeader">72</span> Registered Students</span>
+            </div>
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+              <input type="text" id="rosterSearch" class="form-control form-control-sm" placeholder="Search roll or name..." style="width: 190px;" />
+              <select id="statusFilter" class="form-select form-select-sm" style="width: 150px;">
+                <option value="ALL">All Statuses</option>
+                <option value="NOT_MARKED">Not Marked</option>
+                <option value="PRESENT">Present</option>
+                <option value="ABSENT">Absent</option>
+              </select>
+              <button id="markRemainingPresentBtn" class="btn btn-sm btn-outline-success">
+                Confirm Remaining Present
+              </button>
+              <button id="markRemainingAbsentBtn" class="btn btn-sm btn-outline-danger">
+                Confirm Remaining Absent
+              </button>
+              <button id="clearMarksBtn" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Clear
+              </button>
+              <button id="openConfirmModalBtn" class="btn btn-sm btn-primary fw-semibold" disabled>
+                <i class="bi bi-check2-all me-1"></i> Finalize &amp; Submit
+              </button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th>#</th>
+                  <th>Roll Number</th>
+                  <th>Suffix</th>
+                  <th>Student Name</th>
+                  <th>Status</th>
+                  <th class="text-end" id="actionColHeader">Action</th>
+                </tr>
+              </thead>
+              <tbody id="rosterTableBody">
+                <tr><td colspan="6" class="text-center py-4 text-muted">Loading students...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal fade" id="confirmSubmitModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Confirm Final Attendance Submission</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-3">
+            Once finalized, <strong>CR/GR cannot overwrite</strong> today's attendance for <strong id="modalSectionCode"></strong>.
+            Any later corrections will require a Teacher.
+          </p>
+          <div class="row g-2 text-center">
+            <div class="col-4">
+              <div class="p-2 rounded bg-light border">
+                <div class="small text-muted">Total</div>
+                <div class="fw-bold fs-5" id="modalTotal">0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-success bg-opacity-10 border border-success border-opacity-25">
+                <div class="small text-success">Present</div>
+                <div class="fw-bold fs-5 text-success" id="modalPresent">0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded bg-danger bg-opacity-10 border border-danger border-opacity-25">
+                <div class="small text-danger">Absent</div>
+                <div class="fw-bold fs-5 text-danger" id="modalAbsent">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Review Again</button>
+          <button type="button" class="btn btn-primary fw-semibold" id="confirmFinalizeBtn">
+            <i class="bi bi-lock-fill me-1"></i> Confirm &amp; Submit
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/crGrDashboard.js"></script>
+</body>
+</html>

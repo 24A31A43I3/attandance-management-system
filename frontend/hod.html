@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HOD Analytics | AI Department Attendance</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="/css/styles.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="appSidebar" class="sidebar"></aside>
+    <div class="main-wrapper">
+      <header id="appTopbar" class="topbar"></header>
+      <main class="content-area">
+        <!-- Filters & Exports -->
+        <div class="card mb-4" id="hodFilterBar">
+          <div class="card-body">
+            <div class="row g-3 align-items-end">
+              <div class="col-md-2 col-6">
+                <label class="form-label small fw-semibold">Date (IST)</label>
+                <input type="date" id="hodDateFilter" class="form-control form-control-sm" />
+              </div>
+              <div class="col-md-2 col-6">
+                <label class="form-label small fw-semibold">Year</label>
+                <select id="hodYearFilter" class="form-select form-select-sm">
+                  <option value="III">III Year</option>
+                </select>
+              </div>
+              <div class="col-md-2 col-6">
+                <label class="form-label small fw-semibold">Section</label>
+                <select id="hodSectionFilter" class="form-select form-select-sm">
+                  <option value="">All 3 Sections</option>
+                  <option value="III-A">III-A</option>
+                  <option value="III-B">III-B</option>
+                  <option value="III-C">III-C</option>
+                </select>
+              </div>
+              <div class="col-md-2 col-6">
+                <button id="hodApplyFilterBtn" class="btn btn-sm btn-primary w-100 fw-semibold">
+                  <i class="bi bi-funnel me-1"></i> Apply
+                </button>
+              </div>
+              <div class="col-md-4 d-flex gap-2 justify-content-md-end">
+                <button id="downloadCsvBtn" class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-filetype-csv me-1"></i> Export CSV
+                </button>
+                <button id="downloadExcelBtn" class="btn btn-sm btn-success">
+                  <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="hodOverviewSection">
+          <!-- Department KPIs -->
+          <div class="row g-3 mb-4">
+            <div class="col-md-3 col-6">
+              <div class="stat-card">
+                <div class="stat-label">Department Strength</div>
+                <div class="stat-value text-primary" id="hodDeptStrength">0</div>
+                <div class="small text-muted">Registered Students</div>
+              </div>
+            </div>
+            <div class="col-md-3 col-6">
+              <div class="stat-card">
+                <div class="stat-label">Present Count</div>
+                <div class="stat-value text-success" id="hodPresent">0</div>
+                <div class="small text-muted" id="hodSectionsFinalized">0 / 3 sections finalized</div>
+              </div>
+            </div>
+            <div class="col-md-3 col-6">
+              <div class="stat-card">
+                <div class="stat-label">Absent Count</div>
+                <div class="stat-value text-danger" id="hodAbsent">0</div>
+                <div class="small text-muted">Click any section for list</div>
+              </div>
+            </div>
+            <div class="col-md-3 col-6">
+              <div class="stat-card">
+                <div class="stat-label">Attendance %</div>
+                <div class="stat-value text-dark" id="hodPct">0%</div>
+                <div class="small text-muted" id="hodMarkedMeta">0 marked</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4 Summary Blocks: III-A, III-B, III-C, and Total / 216 -->
+          <h6 class="fw-bold text-muted text-uppercase small mb-2">Section-Wise &amp; Total III Year Attendance</h6>
+          <div class="row g-3 mb-4" id="yearComparisonRow"></div>
+        </div>
+
+        <!-- Tabs: Section Overview vs Day Attendance vs Roll No History vs Daily Report -->
+        <ul class="nav nav-tabs mb-3" id="hodMainTabs">
+          <li class="nav-item">
+            <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#hodSectionsTab" type="button">
+              Section-Wise Overview
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodDayRecordsTab" type="button" id="hodDayRecordsTabBtn">
+              All Members Attendance (Day)
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodRollHistoryTab" type="button">
+              Roll No History
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodDailyTab" type="button" id="hodDailyTabBtn">
+              Daily Reports
+            </button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <div class="tab-pane fade show active" id="hodSectionsTab">
+            <div class="row g-3" id="sectionsGrid"></div>
+          </div>
+
+          <div class="tab-pane fade" id="hodDayRecordsTab">
+            <div class="card mb-3">
+              <div class="card-body d-flex flex-wrap gap-2 align-items-end justify-content-between">
+                <div class="d-flex flex-wrap gap-2 align-items-end">
+                  <div>
+                    <label class="form-label small fw-semibold">Status</label>
+                    <select id="hodDayStatusFilter" class="form-select form-select-sm" style="width: 150px;">
+                      <option value="PRESENT">Present Only</option>
+                      <option value="ABSENT">Absent Only</option>
+                      <option value="ALL">All (Present &amp; Absent)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label small fw-semibold">Search Roll No</label>
+                    <input type="text" id="hodDayRollSearch" class="form-control form-control-sm text-uppercase font-monospace" placeholder="e.g., 24A31A43" style="width: 190px;" />
+                  </div>
+                  <button id="loadDayRecordsBtn" class="btn btn-sm btn-primary">Filter</button>
+                </div>
+                <div class="small text-muted" id="hodDayRecordsSummary">Showing 0 records</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Name</th>
+                      <th>Section</th>
+                      <th>Date</th>
+                      <th>Status</th>
+                      <th>Submitted / Modified By</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hodDayRecordsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="hodRollHistoryTab">
+            <div class="card mb-3">
+              <div class="card-body">
+                <form id="hodRollHistoryForm" class="row g-2 align-items-end">
+                  <div class="col-md-5">
+                    <label class="form-label small fw-semibold">Student Roll Number</label>
+                    <input type="text" id="hodRollHistoryInput" list="hodStudentRollDatalist" class="form-control text-uppercase font-monospace" placeholder="e.g., 24A31A4301 or 25A35A4301" required />
+                    <datalist id="hodStudentRollDatalist"></datalist>
+                  </div>
+                  <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100">
+                      <i class="bi bi-search me-1"></i> View Full Record
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div id="hodRollHistoryResult"></div>
+          </div>
+
+          <div class="tab-pane fade" id="hodDailyTab">
+            <div class="card mb-3">
+              <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+                <div>
+                  <label class="form-label small fw-semibold">Start Date</label>
+                  <input type="date" id="dailyStartDate" class="form-control form-control-sm" />
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">End Date</label>
+                  <input type="date" id="dailyEndDate" class="form-control form-control-sm" />
+                </div>
+                <button id="loadDailyReportBtn" class="btn btn-sm btn-primary">Load Daily Report</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Date</th>
+                      <th>Section</th>
+                      <th>Year</th>
+                      <th>Total Marked</th>
+                      <th>Present</th>
+                      <th>Absent</th>
+                      <th>Attendance %</th>
+                      <th>Teacher Corrections</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dailyReportBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manage Teachers & CR/GR by Roll Number -->
+          <div class="tab-pane fade" id="hodManageStaffTab">
+            <div class="row g-4 mb-4">
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-person-plus-fill me-1 text-primary"></i> Add New Teacher
+                  </div>
+                  <div class="card-body">
+                    <form id="hodAddTeacherForm">
+                      <div class="mb-2">
+                        <label class="form-label small fw-semibold">Teacher Full Name</label>
+                        <input type="text" id="htName" class="form-control form-control-sm" placeholder="e.g., Prof. K. Rao" required />
+                      </div>
+                      <div class="row g-2 mb-2">
+                        <div class="col-6">
+                          <label class="form-label small fw-semibold">Username</label>
+                          <input type="text" id="htUsername" class="form-control form-control-sm" placeholder="e.g., krao" required />
+                        </div>
+                        <div class="col-6">
+                          <label class="form-label small fw-semibold">Email</label>
+                          <input type="email" id="htEmail" class="form-control form-control-sm" placeholder="krao@aidept.edu" required />
+                        </div>
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label small fw-semibold">Password (min 8 chars)</label>
+                        <input type="password" id="htPassword" class="form-control form-control-sm" minlength="8" required />
+                      </div>
+                      <button type="submit" class="btn btn-sm btn-primary fw-semibold">Create Teacher Account</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-lg-6">
+                <div class="card h-100">
+                  <div class="card-header bg-white fw-bold">
+                    <i class="bi bi-person-badge-fill me-1 text-success"></i> Grant CR / GR Access by Roll Number
+                  </div>
+                  <div class="card-body">
+                    <form id="hodAssignRepForm">
+                      <div class="row g-2 mb-2">
+                        <div class="col-4">
+                          <label class="form-label small fw-semibold">Role</label>
+                          <select id="hrRole" class="form-select form-select-sm" required>
+                            <option value="CR">CR</option>
+                            <option value="GR">GR</option>
+                          </select>
+                        </div>
+                        <div class="col-8">
+                          <label class="form-label small fw-semibold">Student Roll Number</label>
+                          <input type="text" id="hrRollNumber" list="hodStudentRollDatalist" class="form-control form-control-sm text-uppercase font-monospace" placeholder="e.g., 24A31A4305" required />
+                        </div>
+                      </div>
+                      <div class="mb-2">
+                        <label class="form-label small fw-semibold">Display Name (Optional)</label>
+                        <input type="text" id="hrName" class="form-control form-control-sm" placeholder="Auto-filled from student record if blank" />
+                      </div>
+                      <div class="mb-3">
+                        <label class="form-label small fw-semibold">Login Password (min 8 chars)</label>
+                        <input type="password" id="hrPassword" class="form-control form-control-sm" minlength="8" required />
+                        <div class="form-text">Student signs in using their Roll Number (lowercase) + this password. Section is auto-assigned.</div>
+                      </div>
+                      <button type="submit" class="btn btn-sm btn-success fw-semibold">Grant CR / GR Access</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header bg-white fw-bold">Teachers, CR &amp; GR Accounts</div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Name</th>
+                      <th>Username / Roll No</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Section</th>
+                      <th>Status</th>
+                      <th class="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hodStaffTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Allot Class Teachers & Manage Section Data -->
+          <div class="tab-pane fade" id="hodManageSectionsTab">
+            <h6 class="fw-bold mb-3">Allot Class Teacher per Section (for Attendance Correction &amp; Section Data)</h6>
+            <div class="row g-3 mb-4" id="hodAllotTeacherGrid"></div>
+
+            <div class="card">
+              <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold"><i class="bi bi-people me-1 text-primary"></i> Manage Section Student Data</span>
+                <div class="d-flex gap-2 align-items-center">
+                  <select id="manageSecSelect" class="form-select form-select-sm" style="width: 130px;">
+                    <option value="III-A">III-A</option>
+                    <option value="III-B">III-B</option>
+                    <option value="III-C">III-C</option>
+                  </select>
+                  <input type="text" id="manageSecSearch" class="form-control form-control-sm text-uppercase" placeholder="Search roll or name..." style="width: 190px;" />
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Student Name</th>
+                      <th class="text-end">Save Name</th>
+                    </tr>
+                  </thead>
+                  <tbody id="manageSecStudentsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Absentees Modal -->
+  <div class="modal fade" id="absenteesModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="absModalTitle">Absent Students</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="absModalBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/hodDashboard.js"></script>
+</body>
+</html>

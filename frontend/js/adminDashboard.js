@@ -1,0 +1,187 @@
+document.addEventListener('DOMContentLoaded', async () => {
+  const currentUser = await initAuthenticatedLayout({
+    allowedRoles: ['ADMIN'],
+    pageTitle: 'Admin Console',
+    activeNav: 'admin',
+  });
+  if (!currentUser) return;
+
+  const createUserModal = new bootstrap.Modal(document.getElementById('createUserModal'));
+  const addStudentModal = new bootstrap.Modal(document.getElementById('addStudentModal'));
+  const importModal = new bootstrap.Modal(document.getElementById('importStudentsModal'));
+
+  async function loadUsers() {
+    const role = document.getElementById('adminRoleFilter').value;
+    const qs = role ? `?role=${encodeURIComponent(role)}` : '';
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/users${qs}`);
+      const tbody = document.getElementById('usersTableBody');
+      tbody.innerHTML = res.data.users
+        .map(
+          (u) => `
+        <tr>
+          <td class="fw-semibold">${escapeHtml(u.name)}</td>
+          <td class="font-monospace small">${escapeHtml(u.username)}</td>
+          <td class="small">${escapeHtml(u.email)}</td>
+          <td><span class="badge text-bg-primary">${escapeHtml(u.role)}</span></td>
+          <td>${u.assignedSection ? escapeHtml(u.assignedSection) : '-'}</td>
+          <td>${u.isActive ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>'}</td>
+          <td class="text-end">
+            ${
+              u._id !== currentUser._id
+                ? `<button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-user-btn" data-id="${u._id}" data-active="${u.isActive}">
+                    ${u.isActive ? 'Deactivate' : 'Activate'}
+                  </button>`
+                : '<span class="small text-muted">Current Admin</span>'
+            }
+          </td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('adminRoleFilter').addEventListener('change', loadUsers);
+
+  document.getElementById('uRole').addEventListener('change', (e) => {
+    const isRep = e.target.value === 'CR' || e.target.value === 'GR';
+    document.getElementById('uSectionWrapper').classList.toggle('d-none', !isRep);
+  });
+
+  document.getElementById('createUserForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const role = document.getElementById('uRole').value;
+    const payload = {
+      name: document.getElementById('uName').value.trim(),
+      username: document.getElementById('uUsername').value.trim(),
+      email: document.getElementById('uEmail').value.trim(),
+      password: document.getElementById('uPassword').value,
+      role,
+      assignedSection: role === 'CR' || role === 'GR' ? document.getElementById('uSection').value : null,
+    };
+
+    try {
+      setLoading(true);
+      await apiRequest('/users', { method: 'POST', body: payload });
+      createUserModal.hide();
+      e.target.reset();
+      showToast('User created successfully.', 'success');
+      await loadUsers();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('usersTableBody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('.toggle-user-btn');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const currentlyActive = btn.getAttribute('data-active') === 'true';
+
+    try {
+      setLoading(true);
+      await apiRequest(`/users/${id}`, {
+        method: 'PATCH',
+        body: { isActive: !currentlyActive },
+      });
+      showToast('User status updated.', 'success');
+      await loadUsers();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  async function loadStudents() {
+    const sectionCode = document.getElementById('adminStudentSection').value;
+    const search = document.getElementById('adminStudentSearch').value.trim();
+    const params = new URLSearchParams();
+    if (sectionCode) params.set('sectionCode', sectionCode);
+    if (search) params.set('search', search);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/students?${params.toString()}`);
+      document.getElementById('studentCountLabel').textContent = res.data.count;
+      const tbody = document.getElementById('studentsTableBody');
+      tbody.innerHTML = res.data.students
+        .slice(0, 250)
+        .map(
+          (s, i) => `
+        <tr>
+          <td class="text-muted small">${i + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td class="font-monospace">${escapeHtml(s.suffix)}</td>
+          <td>${escapeHtml(s.year)}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td>${escapeHtml(s.name || '-')}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('studentsTabBtn').addEventListener('click', loadStudents);
+  document.getElementById('loadStudentsBtn').addEventListener('click', loadStudents);
+
+  document.getElementById('addStudentForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      setLoading(true);
+      await apiRequest('/students', {
+        method: 'POST',
+        body: {
+          sectionCode: document.getElementById('sSection').value,
+          suffix: document.getElementById('sSuffix').value.trim().toUpperCase(),
+          name: document.getElementById('sName').value.trim(),
+        },
+      });
+      addStudentModal.hide();
+      e.target.reset();
+      showToast('Student registered successfully.', 'success');
+      await loadStudents();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('importStudentsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const students = JSON.parse(document.getElementById('importJsonInput').value);
+      setLoading(true);
+      const res = await apiRequest('/students/import', {
+        method: 'POST',
+        body: { students },
+      });
+      importModal.hide();
+      showToast(
+        `Imported ${res.data.insertedCount} new student(s) (${res.data.alreadyExistedCount} already existed).`,
+        'success'
+      );
+      await loadStudents();
+    } catch (err) {
+      showToast(err.message || 'Invalid JSON format.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  await loadUsers();
+});

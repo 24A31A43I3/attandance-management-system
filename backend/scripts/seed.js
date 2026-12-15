@@ -1,0 +1,239 @@
+const { connectDB } = require('../config/db');
+const env = require('../config/env');
+const { ROLES, SECTIONS_CONFIG } = require('../config/constants');
+const Section = require('../models/Section');
+const Student = require('../models/Student');
+const User = require('../models/User');
+const { buildFullRollNumber } = require('../utils/rollNumberUtils');
+
+/**
+ * Generates the exact 216 3rd-year roll numbers provided:
+ * - Regular: 24A31A4301..24A31A4399 (99) + 24A31A43A0..24A31A43J8 (99) = 198
+ * - Lateral: 25A35A4301..25A35A4318 (18)
+ * Distributed as:
+ * - III-A: 24A31A4301..24A31A4366 (66) + 25A35A4301..25A35A4306 (6) = 72
+ * - III-B: 24A31A4367..24A31A43D2 (66) + 25A35A4307..25A35A4312 (6) = 72
+ * - III-C: 24A31A43D3..24A31A43J8 (66) + 25A35A4313..25A35A4318 (6) = 72
+ */
+function buildThirdYearStudents() {
+  const regularSuffixes = [];
+  for (let i = 1; i <= 99; i += 1) {
+    regularSuffixes.push(String(i).padStart(2, '0'));
+  }
+  for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) {
+    for (let d = 0; d <= 9; d += 1) {
+      regularSuffixes.push(`${ch}${d}`);
+    }
+  }
+  for (let d = 0; d <= 8; d += 1) {
+    regularSuffixes.push(`J${d}`);
+  }
+
+  const lateralRollNumbers = [];
+  for (let i = 1; i <= 18; i += 1) {
+    const suf = String(i).padStart(2, '0');
+    lateralRollNumbers.push({ rollNumber: `25A35A43${suf}`, suffix: suf });
+  }
+
+  return {
+    'III-A': [
+      ...regularSuffixes.slice(0, 66).map((suf) => ({
+        rollNumber: `24A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(0, 6),
+    ],
+    'III-B': [
+      ...regularSuffixes.slice(66, 132).map((suf) => ({
+        rollNumber: `24A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(6, 12),
+    ],
+    'III-C': [
+      ...regularSuffixes.slice(132, 198).map((suf) => ({
+        rollNumber: `24A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(12, 18),
+    ],
+  };
+}
+
+/**
+ * Generates 72 unique 2-character alphanumeric suffixes per section for II & IV Year
+ * until their actual college roll lists are imported.
+ */
+function generateSuffixesForSection(sectionCode) {
+  const [, secLetter] = sectionCode.split('-');
+
+  if (secLetter === 'A') {
+    const list = [];
+    for (let i = 1; i <= 72; i += 1) {
+      list.push(String(i).padStart(2, '0'));
+    }
+    return list;
+  }
+
+  if (secLetter === 'B') {
+    const list = [];
+    for (let i = 73; i <= 99; i += 1) {
+      list.push(String(i));
+    }
+    for (const ch of ['A', 'B', 'C', 'F']) {
+      for (let d = 0; d <= 9; d += 1) {
+        list.push(`${ch}${d}`);
+      }
+    }
+    for (let d = 0; d <= 4; d += 1) {
+      list.push(`G${d}`);
+    }
+    return list;
+  }
+
+  const list = [];
+  for (let d = 5; d <= 9; d += 1) {
+    list.push(`G${d}`);
+  }
+  for (const ch of ['H', 'J', 'K', 'L', 'M', 'N']) {
+    for (let d = 0; d <= 9; d += 1) {
+      list.push(`${ch}${d}`);
+    }
+  }
+  for (let d = 0; d <= 6; d += 1) {
+    list.push(`P${d}`);
+  }
+  return list;
+}
+
+async function seedSections() {
+  const sections = [];
+  for (const cfg of SECTIONS_CONFIG) {
+    const doc = await Section.findOneAndUpdate(
+      { code: cfg.code },
+      { $setOnInsert: cfg },
+      { upsert: true, new: true }
+    );
+    sections.push(doc);
+  }
+  return sections;
+}
+
+async function seedStudents(sections) {
+  const thirdYearMap = buildThirdYearStudents();
+  let insertedTotal = 0;
+
+  for (const sec of sections) {
+    const existingCount = await Student.countDocuments({ sectionCode: sec.code });
+    if (existingCount > 0) {
+      continue;
+    }
+
+    let docs;
+    if (thirdYearMap[sec.code]) {
+      docs = thirdYearMap[sec.code].map((item, idx) => ({
+        rollNumber: item.rollNumber,
+        suffix: item.suffix,
+        year: sec.year,
+        section: sec._id,
+        sectionCode: sec.code,
+        name: `AI ${sec.code} Student #${String(idx + 1).padStart(2, '0')}`,
+        isActive: true,
+      }));
+      await Student.insertMany(docs);
+      insertedTotal += docs.length;
+    }
+  }
+  return insertedTotal;
+}
+
+async function seedDefaultUsers() {
+  const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || 'Password@123';
+  const defaultUsers = [
+    {
+      name: 'Department Admin',
+      username: 'admin',
+      email: 'admin@aidept.edu',
+      password: defaultPassword,
+      role: ROLES.ADMIN,
+      assignedSection: null,
+    },
+    {
+      name: 'HOD Mam',
+      username: 'hod',
+      email: 'hod@aidept.edu',
+      password: defaultPassword,
+      role: ROLES.HOD,
+      assignedSection: null,
+    },
+    {
+      name: 'Ramesh Sir',
+      username: 'ramesh',
+      email: 'ramesh@aidept.edu',
+      password: defaultPassword,
+      role: ROLES.TEACHER,
+      assignedSection: null,
+    },
+    {
+      name: 'Sravanti Mam',
+      username: 'sravanti',
+      email: 'sravanti@aidept.edu',
+      password: defaultPassword,
+      role: ROLES.TEACHER,
+      assignedSection: null,
+    },
+    {
+      name: 'Seshu Mam',
+      username: 'seshu',
+      email: 'seshu@aidept.edu',
+      password: defaultPassword,
+      role: ROLES.TEACHER,
+      assignedSection: null,
+    },
+  ];
+
+  for (const u of defaultUsers) {
+    const exists = await User.findOne({ username: u.username });
+    if (!exists) {
+      await User.create(u);
+    }
+  }
+}
+
+async function seedDatabase({ includeStudents = true, includeUsers = true } = {}) {
+  const sections = await seedSections();
+  let studentsInserted = 0;
+  if (includeStudents) {
+    studentsInserted = await seedStudents(sections);
+  }
+  if (includeUsers) {
+    await seedDefaultUsers();
+  }
+  return {
+    sectionsCount: sections.length,
+    studentsInserted,
+  };
+}
+
+if (require.main === module) {
+  (async () => {
+    try {
+      await connectDB(env.mongodbUri);
+      const result = await seedDatabase();
+      console.log('Database seeded successfully:', result);
+      process.exit(0);
+    } catch (err) {
+      console.error('Seed failed:', err);
+      process.exit(1);
+    }
+  })();
+}
+
+module.exports = {
+  seedDatabase,
+  seedSections,
+  seedStudents,
+  seedDefaultUsers,
+  buildThirdYearStudents,
+  generateSuffixesForSection,
+};

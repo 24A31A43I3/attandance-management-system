@@ -1,0 +1,55 @@
+const mongoose = require('mongoose');
+const { SECTION_CODES, YEARS } = require('../config/constants');
+
+const studentSchema = new mongoose.Schema(
+  {
+    rollNumber: {
+      type: String,
+      required: [true, 'Full roll number is required'],
+      unique: true,
+      uppercase: true,
+      trim: true,
+      match: [/^[0-9]{2}[A-Z0-9]{4,6}[A-Z0-9]{2}$/, 'Invalid roll number format'],
+    },
+    suffix: {
+      type: String,
+      required: [true, 'Two-character roll suffix is required'],
+      uppercase: true,
+      trim: true,
+      match: [/^[A-Z0-9]{2}$/, 'Suffix must be exactly 2 alphanumeric characters'],
+    },
+    year: {
+      type: String,
+      required: true,
+      enum: Object.values(YEARS),
+    },
+    section: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Section',
+      required: true,
+    },
+    sectionCode: {
+      type: String,
+      required: true,
+      enum: SECTION_CODES,
+    },
+    name: {
+      type: String,
+      trim: true,
+      maxlength: [120, 'Student name cannot exceed 120 characters'],
+      default: '',
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+studentSchema.index({ sectionCode: 1, suffix: 1 });
+studentSchema.index({ year: 1, sectionCode: 1 });
+
+module.exports = mongoose.model('Student', studentSchema);

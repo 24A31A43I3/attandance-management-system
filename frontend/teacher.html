@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Teacher Portal | AI Department Attendance</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <link href="/css/styles.css" rel="stylesheet" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="appSidebar" class="sidebar"></aside>
+    <div class="main-wrapper">
+      <header id="appTopbar" class="topbar"></header>
+      <main class="content-area">
+        <ul class="nav nav-tabs mb-4" id="teacherTabs" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#sectionTab" type="button">
+              <i class="bi bi-calendar-check me-1"></i> Section Attendance &amp; Corrections
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#sectionSummaryTab" type="button" id="sectionSummaryTabBtn">
+              <i class="bi bi-bar-chart-steps me-1"></i> Section All-Time Record
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#studentHistoryTab" type="button">
+              <i class="bi bi-person-lines-fill me-1"></i> Student History
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#auditTab" type="button" id="auditTabBtn">
+              <i class="bi bi-shield-check me-1"></i> Immutable Audit History
+            </button>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <!-- Tab 1: Section Attendance -->
+          <div class="tab-pane fade show active" id="sectionTab">
+            <div class="card mb-4">
+              <div class="card-body">
+                <div class="row g-3 align-items-end">
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold">Year</label>
+                    <select id="teacherYearFilter" class="form-select">
+                      <option value="III">III Year</option>
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold">Section</label>
+                    <select id="teacherSectionSelect" class="form-select"></select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label fw-semibold">Attendance Date (IST)</label>
+                    <input type="date" id="teacherDateInput" class="form-control" />
+                  </div>
+                  <div class="col-md-3">
+                    <button id="loadSectionBtn" class="btn btn-primary w-100 fw-semibold">
+                      <i class="bi bi-search me-1"></i> Load Attendance
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="row g-3 mb-4">
+              <div class="col-md-3 col-6">
+                <div class="stat-card">
+                  <div class="stat-label">Total Students</div>
+                  <div class="stat-value" id="tTotal">0</div>
+                </div>
+              </div>
+              <div class="col-md-3 col-6">
+                <div class="stat-card">
+                  <div class="stat-label">Present</div>
+                  <div class="stat-value text-success" id="tPresent">0</div>
+                </div>
+              </div>
+              <div class="col-md-3 col-6">
+                <div class="stat-card">
+                  <div class="stat-label">Absent</div>
+                  <div class="stat-value text-danger" id="tAbsent">0</div>
+                </div>
+              </div>
+              <div class="col-md-3 col-6">
+                <div class="stat-card">
+                  <div class="stat-label">Sheet Status</div>
+                  <div class="fw-bold mt-2" id="tStatusLabel">-</div>
+                  <div class="small text-muted" id="tSubMeta">-</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold" id="tTableTitle">Section Attendance Roster</span>
+                <div class="d-flex gap-2" id="teacherSubmitControls">
+                  <button class="btn btn-sm btn-outline-success" id="tMarkAllPresentBtn">Mark All Present</button>
+                  <button class="btn btn-sm btn-primary fw-semibold" id="tSubmitBtn">Submit Complete Attendance</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Name</th>
+                      <th>Status</th>
+                      <th>Origin / Audit</th>
+                      <th class="text-end">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="teacherRosterBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Section All-Time Cumulative Record -->
+          <div class="tab-pane fade" id="sectionSummaryTab">
+            <div class="card mb-4">
+              <div class="card-body">
+                <div class="row g-3 align-items-end">
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Section</label>
+                    <select id="sumSectionSelect" class="form-select form-select-sm"></select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">From Date (Optional)</label>
+                    <input type="date" id="sumStartDate" class="form-control form-control-sm" />
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">To Date (Optional)</label>
+                    <input type="date" id="sumEndDate" class="form-control form-control-sm" />
+                  </div>
+                  <div class="col-md-3 col-6">
+                    <label class="form-label small fw-semibold">Search Roll No / Name</label>
+                    <input type="text" id="sumSearchInput" class="form-control form-control-sm text-uppercase" placeholder="e.g., 24A31A43D3" />
+                  </div>
+                  <div class="col-md-3 d-flex gap-2">
+                    <button id="loadSummaryBtn" class="btn btn-sm btn-primary flex-grow-1 fw-semibold">
+                      <i class="bi bi-search me-1"></i> Load Record
+                    </button>
+                    <button id="exportSummaryExcelBtn" class="btn btn-sm btn-success fw-semibold" title="Download Excel (.xlsx)">
+                      <i class="bi bi-file-earmark-excel me-1"></i> Excel
+                    </button>
+                    <button id="exportSummaryCsvBtn" class="btn btn-sm btn-outline-success" title="Download CSV">
+                      <i class="bi bi-filetype-csv"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="fw-bold" id="sumHeaderTitle">Section Cumulative Attendance</span>
+              <span class="badge text-bg-primary" id="sumWorkingDaysBadge">0 Working Days Recorded</span>
+            </div>
+
+            <div class="card">
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Name</th>
+                      <th>Present Days</th>
+                      <th>Absent Days</th>
+                      <th>Present / Total Days</th>
+                      <th>Attendance %</th>
+                      <th class="text-end">Details</th>
+                    </tr>
+                  </thead>
+                  <tbody id="sectionSummaryBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Student History -->
+          <div class="tab-pane fade" id="studentHistoryTab">
+            <div class="card mb-4">
+              <div class="card-body">
+                <form id="studentHistoryForm" class="row g-3 align-items-end">
+                  <div class="col-md-6">
+                    <label class="form-label fw-semibold">Full Roll Number</label>
+                    <input type="text" id="historyRollInput" list="studentRollDatalist" class="form-control text-uppercase font-monospace" placeholder="e.g., 24A31A43I3 or 25A35A4301" required />
+                    <datalist id="studentRollDatalist"></datalist>
+                  </div>
+                  <div class="col-md-3">
+                    <button type="submit" class="btn btn-primary w-100">
+                      <i class="bi bi-search me-1"></i> View History
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+            <div id="studentHistoryResult"></div>
+          </div>
+
+          <!-- Tab 4: Audit History -->
+          <div class="tab-pane fade" id="auditTab">
+            <div class="card mb-3">
+              <div class="card-body">
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Section</label>
+                    <select id="auditSectionFilter" class="form-select form-select-sm">
+                      <option value="">All Sections</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Action</label>
+                    <select id="auditActionFilter" class="form-select form-select-sm">
+                      <option value="">All Actions</option>
+                      <option value="CORRECTION">CORRECTION</option>
+                      <option value="CREATE">CREATE</option>
+                    </select>
+                  </div>
+                  <div class="col-md-3 col-6">
+                    <label class="form-label small fw-semibold">Date</label>
+                    <input type="date" id="auditDateFilter" class="form-control form-control-sm" />
+                  </div>
+                  <div class="col-md-3 col-6">
+                    <label class="form-label small fw-semibold">Roll Number</label>
+                    <input type="text" id="auditRollFilter" class="form-control form-control-sm text-uppercase" placeholder="e.g. 24A31A43D3" />
+                  </div>
+                  <div class="col-md-2">
+                    <button id="loadAuditBtn" class="btn btn-sm btn-primary w-100">Filter Logs</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Timestamp (IST)</th>
+                      <th>Action</th>
+                      <th>Roll Number</th>
+                      <th>Section</th>
+                      <th>Date</th>
+                      <th>Change</th>
+                      <th>Performed By</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody id="auditTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Correction Modal -->
+  <div class="modal fade" id="correctionModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <form id="correctionForm">
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold">Teacher Attendance Correction</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <input type="hidden" id="corrAttendanceId" />
+            <p class="mb-3">
+              Correcting attendance for <span class="roll-chip" id="corrRollLabel"></span>
+              (Current: <span id="corrCurrentStatus"></span>)
+            </p>
+            <div class="mb-3">
+              <label class="form-label fw-semibold">New Status</label>
+              <select id="corrNewStatus" class="form-select" required>
+                <option value="PRESENT">PRESENT</option>
+                <option value="ABSENT">ABSENT</option>
+              </select>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-semibold">Mandatory Correction Reason</label>
+              <textarea id="corrReason" class="form-control" rows="3" minlength="5" required placeholder="Provide a clear reason (e.g., Medical certificate verified, OD approved)"></textarea>
+              <div class="form-text">Recorded permanently in the immutable AuditLog.</div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary fw-semibold">Save Correction</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/layout.js"></script>
+  <script src="/js/teacherDashboard.js"></script>
+</body>
+</html>
