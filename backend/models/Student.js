@@ -39,6 +39,12 @@ const studentSchema = new mongoose.Schema(
       maxlength: [120, 'Student name cannot exceed 120 characters'],
       default: '',
     },
+    email: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: '',
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -48,6 +54,13 @@ const studentSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+studentSchema.pre('validate', function setDefaultEmail(next) {
+  if (!this.email && this.rollNumber) {
+    this.email = `${this.rollNumber.toLowerCase()}@pragati.ac.in`;
+  }
+  next();
+});
 
 studentSchema.index({ sectionCode: 1, suffix: 1 });
 studentSchema.index({ year: 1, sectionCode: 1 });

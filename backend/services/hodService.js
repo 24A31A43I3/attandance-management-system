@@ -349,11 +349,12 @@ async function assignRepByRollNumber({ rollNumber, role, password, name }) {
     (name && String(name).trim()) ||
     student.name ||
     `${student.sectionCode} ${normalizedRole} (${normalizedRoll})`;
-  const email = `${username}@aidept.edu`;
+  const email = `${username}@pragati.ac.in`;
 
   let user = await User.findOne({ username });
   if (user) {
     user.name = displayName;
+    user.email = email;
     user.role = normalizedRole;
     user.assignedSection = student.sectionCode;
     user.isActive = true;

@@ -39,7 +39,15 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
   }
   if (user.role === 'TEACHER') {
     navGroups.push({
-      heading: 'Sections (III Year)',
+      heading: 'II Year Sections',
+      items: [
+        { id: 'teacher-2a', href: '/teacher.html#II-A', icon: 'bi-journal-check', label: 'II-A Attendance' },
+        { id: 'teacher-2b', href: '/teacher.html#II-B', icon: 'bi-journal-check', label: 'II-B Attendance' },
+        { id: 'teacher-2c', href: '/teacher.html#II-C', icon: 'bi-journal-check', label: 'II-C Attendance' },
+      ],
+    });
+    navGroups.push({
+      heading: 'III Year Sections',
       items: [
         { id: 'teacher', href: '/teacher.html#III-A', icon: 'bi-journal-check', label: 'III-A Attendance' },
         { id: 'teacher-3b', href: '/teacher.html#III-B', icon: 'bi-journal-check', label: 'III-B Attendance' },
@@ -60,6 +68,14 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       heading: 'Dashboard',
       items: [
         { id: 'hod', href: '/hod.html', icon: 'bi-graph-up-arrow', label: 'Overview & Summary' },
+      ],
+    });
+    navGroups.push({
+      heading: 'II Year Sections',
+      items: [
+        { id: 'hod-2a', href: '/hod.html#section-II-A', icon: 'bi-people', label: 'II-A Section' },
+        { id: 'hod-2b', href: '/hod.html#section-II-B', icon: 'bi-people', label: 'II-B Section' },
+        { id: 'hod-2c', href: '/hod.html#section-II-C', icon: 'bi-people', label: 'II-C Section' },
       ],
     });
     navGroups.push({
@@ -106,7 +122,7 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
         </div>
         <div>
           <h6 class="text-white mb-0">AI Dept. Attendance</h6>
-          <small class="text-light opacity-75">III Year Portal</small>
+          <small class="text-light opacity-75">II &amp; III Year Portal</small>
         </div>
       </div>
       <nav class="sidebar-nav flex-column">
@@ -143,20 +159,20 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
 
   if (topbarEl) {
     topbarEl.innerHTML = `
-      <div class="d-flex align-items-center gap-3">
-        <button class="btn btn-outline-secondary btn-sm d-lg-none" id="openSidebarBtn">
+      <div class="d-flex align-items-center gap-2 gap-sm-3 flex-grow-1" style="min-width: 0;">
+        <button class="btn btn-outline-secondary btn-sm d-lg-none flex-shrink-0" id="openSidebarBtn">
           <i class="bi bi-list fs-5"></i>
         </button>
-        <div>
-          <h5 class="mb-0 fw-bold">${escapeHtml(pageTitle)}</h5>
-          <small class="text-muted">Department of Artificial Intelligence</small>
+        <div style="min-width: 0; flex: 1 1 auto;">
+          <h5 class="mb-0 fw-bold text-truncate">${escapeHtml(pageTitle)}</h5>
+          <small class="text-muted d-block text-truncate">Department of Artificial Intelligence</small>
         </div>
       </div>
-      <div class="d-flex align-items-center gap-3">
+      <div class="d-flex align-items-center gap-2 gap-sm-3 flex-shrink-0">
         <span class="badge text-bg-light border text-dark d-none d-md-inline-block">
           <i class="bi bi-clock me-1"></i> IST (Asia/Kolkata)
         </span>
-        <a href="/profile.html" class="btn btn-sm btn-outline-primary">
+        <a href="/profile.html" class="btn btn-sm btn-outline-primary text-nowrap">
           <i class="bi bi-person me-1"></i>${escapeHtml(user.username)}
         </a>
       </div>

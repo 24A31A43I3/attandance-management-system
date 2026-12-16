@@ -1,4 +1,6 @@
 const env = require('../config/env');
+const Student = require('../models/Student');
+const { ROLES } = require('../config/constants');
 const { loginUser, changeUserPassword } = require('../services/authService');
 
 function setAuthCookie(res, token) {
@@ -42,10 +44,19 @@ async function logout(_req, res) {
 }
 
 async function getMe(req, res) {
+  const userObj = req.user.toSafeJSON ? req.user.toSafeJSON() : { ...req.user };
+  if (userObj.role === ROLES.CR || userObj.role === ROLES.GR) {
+    const stu = await Student.findOne({ rollNumber: String(userObj.username).toUpperCase() })
+      .select('name')
+      .lean();
+    if (stu && stu.name) {
+      userObj.name = stu.name;
+    }
+  }
   res.status(200).json({
     success: true,
     data: {
-      user: req.user,
+      user: userObj,
     },
   });
 }

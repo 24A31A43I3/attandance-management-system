@@ -45,8 +45,8 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     const uri = replSet.getUri();
     await connectDB(uri);
     const seedRes = await seedDatabase({ includeStudents: true, includeUsers: true });
-    assert.equal(seedRes.sectionsCount, 3);
-    assert.equal(seedRes.studentsInserted, 216);
+    assert.equal(seedRes.sectionsCount, 6);
+    assert.equal(seedRes.studentsInserted, 432);
 
     todayIST = getTodayIST();
     adminAuth = await loginAs('admin');
@@ -104,9 +104,20 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     }
   });
 
-  it('verifies 3 third-year sections, 216 students, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
+  it('verifies 6 sections (II & III year), 432 students, 2nd-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
     const total = await Student.countDocuments();
-    assert.equal(total, 216);
+    assert.equal(total, 432);
+
+    const s2a = await Student.findOne({ rollNumber: '25A31A4301' }).lean();
+    assert.equal(s2a.sectionCode, 'II-A');
+    assert.equal(s2a.name, 'AGRAHARAPU MANALI');
+
+    const s2aLateral = await Student.findOne({ rollNumber: '26A35A4301' }).lean();
+    assert.equal(s2aLateral.sectionCode, 'II-A');
+
+    const s2cLast = await Student.findOne({ rollNumber: '26A35A4319' }).lean();
+    assert.equal(s2cLast.sectionCode, 'II-C');
+    assert.equal(s2cLast.name, 'KOMMURI SAI PRAKASH');
 
     const teachers = await User.find({ role: 'TEACHER' }).lean();
     assert.deepEqual(
@@ -321,7 +332,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .set('Authorization', `Bearer ${hodAuth.token}`);
 
     assert.equal(overviewRes.status, 200);
-    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 216);
+    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 432);
     assert.equal(overviewRes.body.data.department.presentCount, 64);
     assert.equal(overviewRes.body.data.department.absentCount, 8);
 

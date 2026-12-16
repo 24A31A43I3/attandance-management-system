@@ -26,8 +26,8 @@ function isUserAllottedClassTeacher(user, section) {
   if (!user || user.role !== ROLES.TEACHER) return false;
   return Boolean(
     section &&
-      section.classTeacher &&
-      section.classTeacher.toString() === user._id.toString()
+    section.classTeacher &&
+    section.classTeacher.toString() === user._id.toString()
   );
 }
 
@@ -396,10 +396,10 @@ async function getSectionAttendance({ user, sectionCode, date, session = DEFAULT
     allowDevResubmission: env.allowDevResubmission,
     submissionMeta: isFinalized
       ? {
-          submittedByName: records[0].submittedByName,
-          submittedByRole: records[0].submittedByRole,
-          submittedAt: records[0].submittedAt,
-        }
+        submittedByName: records[0].submittedByName,
+        submittedByRole: records[0].submittedByRole,
+        submittedAt: records[0].submittedAt,
+      }
       : null,
     counts: {
       total: students.length,

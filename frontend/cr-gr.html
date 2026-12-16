@@ -64,25 +64,22 @@
             <span class="fw-bold"><i class="bi bi-pencil-square me-2 text-primary"></i>Step 1: Enter 2-Character Roll Number Suffixes</span>
           </div>
           <div class="card-body">
-            <div class="row g-3">
-              <div class="col-lg-8">
+            <div class="row g-3 align-items-stretch">
+              <div class="col-lg-8 d-flex flex-column">
                 <label for="suffixTextarea" class="form-label fw-semibold">
                   Enter last 2 characters separated by commas or new lines
                 </label>
                 <textarea
                   id="suffixTextarea"
-                  class="form-control font-monospace"
+                  class="form-control font-monospace flex-grow-1"
                   rows="3"
                   placeholder="Example: D3, D5, D6, D7, D8, D9, E0, E2, E5"
                 ></textarea>
-                <div class="form-text">
-                  Enter 2-character suffixes (e.g., <code>01, D3, J8</code>). For lateral-entry (<code>25A35A43xx</code>), enter <code>le-01, le-02</code> or <code>le01, le02</code> (or full roll number). Remaining students stay <strong>Not Marked</strong> for explicit review.
-                </div>
               </div>
               <div class="col-lg-4 d-flex flex-column justify-content-between">
                 <div>
                   <label class="form-label fw-semibold">Apply Status to Entered Suffixes</label>
-                  <div class="btn-group w-100 mb-3" role="group">
+                  <div class="btn-group w-100 mb-2" role="group">
                     <input type="radio" class="btn-check" name="bulkStatus" id="bulkPresent" value="PRESENT" checked />
                     <label class="btn btn-outline-success" for="bulkPresent">
                       <i class="bi bi-check-circle me-1"></i> Present
@@ -97,6 +94,9 @@
                   <i class="bi bi-eye me-1"></i> Generate Roll Numbers &amp; Preview
                 </button>
               </div>
+            </div>
+            <div class="form-text mt-2">
+              Enter 2-character suffixes (e.g., <code>01, D3, J8</code>). For lateral-entry (<code>25A35A43xx</code> / <code>26A35A43xx</code>), enter <code>le-01, le-02</code> or <code>le01, le02</code> (or full roll number). Remaining students stay <strong>Not Marked</strong> for explicit review.
             </div>
 
             <div id="previewErrorBox" class="alert alert-danger mt-3 d-none"></div>
@@ -140,7 +140,7 @@
           </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
-              <thead class="table-light">
+              <thead class="table-light" id="rosterTableHead">
                 <tr>
                   <th>#</th>
                   <th>Roll Number</th>

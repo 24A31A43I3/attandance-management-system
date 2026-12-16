@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const { connectDB } = require('../config/db');
 const env = require('../config/env');
 const { ROLES, SECTIONS_CONFIG } = require('../config/constants');
@@ -5,6 +7,71 @@ const Section = require('../models/Section');
 const Student = require('../models/Student');
 const User = require('../models/User');
 const { buildFullRollNumber } = require('../utils/rollNumberUtils');
+
+function loadStudentNamesMap() {
+  const filePath = path.join(__dirname, 'studentNames.json');
+  if (!fs.existsSync(filePath)) return {};
+  try {
+    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+  } catch (err) {
+    console.warn('Could not parse studentNames.json:', err.message);
+    return {};
+  }
+}
+
+/**
+ * Generates the exact 216 2nd-year roll numbers:
+ * - Regular: 25A31A4301..25A31A4399 (99) + 25A31A43A0..25A31A43J7 (98) = 197
+ * - Lateral: 26A35A4301..26A35A4319 (19)
+ * Distributed as:
+ * - II-A: 25A31A4301..25A31A4366 (66) + 26A35A4301..26A35A4306 (6) = 72
+ * - II-B: 25A31A4367..25A31A43D2 (66) + 26A35A4307..26A35A4312 (6) = 72
+ * - II-C: 25A31A43D3..25A31A43J7 (65) + 26A35A4313..26A35A4319 (7) = 72
+ */
+function buildSecondYearStudents() {
+  const regularSuffixes = [];
+  for (let i = 1; i <= 99; i += 1) {
+    regularSuffixes.push(String(i).padStart(2, '0'));
+  }
+  for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) {
+    for (let d = 0; d <= 9; d += 1) {
+      regularSuffixes.push(`${ch}${d}`);
+    }
+  }
+  for (let d = 0; d <= 7; d += 1) {
+    regularSuffixes.push(`J${d}`);
+  }
+
+  const lateralRollNumbers = [];
+  for (let i = 1; i <= 19; i += 1) {
+    const suf = String(i).padStart(2, '0');
+    lateralRollNumbers.push({ rollNumber: `26A35A43${suf}`, suffix: suf });
+  }
+
+  return {
+    'II-A': [
+      ...regularSuffixes.slice(0, 66).map((suf) => ({
+        rollNumber: `25A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(0, 6),
+    ],
+    'II-B': [
+      ...regularSuffixes.slice(66, 132).map((suf) => ({
+        rollNumber: `25A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(6, 12),
+    ],
+    'II-C': [
+      ...regularSuffixes.slice(132, 197).map((suf) => ({
+        rollNumber: `25A31A43${suf}`,
+        suffix: suf,
+      })),
+      ...lateralRollNumbers.slice(12, 19),
+    ],
+  };
+}
 
 /**
  * Generates the exact 216 3rd-year roll numbers provided:
@@ -120,7 +187,11 @@ async function seedSections() {
 }
 
 async function seedStudents(sections) {
-  const thirdYearMap = buildThirdYearStudents();
+  const namesMap = loadStudentNamesMap();
+  const allStudentsMap = {
+    ...buildSecondYearStudents(),
+    ...buildThirdYearStudents(),
+  };
   let insertedTotal = 0;
 
   for (const sec of sections) {
@@ -130,14 +201,15 @@ async function seedStudents(sections) {
     }
 
     let docs;
-    if (thirdYearMap[sec.code]) {
-      docs = thirdYearMap[sec.code].map((item, idx) => ({
+    if (allStudentsMap[sec.code]) {
+      docs = allStudentsMap[sec.code].map((item, idx) => ({
         rollNumber: item.rollNumber,
         suffix: item.suffix,
         year: sec.year,
         section: sec._id,
         sectionCode: sec.code,
-        name: `AI ${sec.code} Student #${String(idx + 1).padStart(2, '0')}`,
+        name: namesMap[item.rollNumber] || `AI ${sec.code} Student #${String(idx + 1).padStart(2, '0')}`,
+        email: `${item.rollNumber.toLowerCase()}@pragati.ac.in`,
         isActive: true,
       }));
       await Student.insertMany(docs);
@@ -234,6 +306,7 @@ module.exports = {
   seedSections,
   seedStudents,
   seedDefaultUsers,
+  buildSecondYearStudents,
   buildThirdYearStudents,
   generateSuffixesForSection,
 };

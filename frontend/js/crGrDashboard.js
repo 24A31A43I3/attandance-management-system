@@ -97,6 +97,33 @@ document.addEventListener('DOMContentLoaded', async () => {
       return matchesSearch && matchesFilter;
     });
 
+    const isMobile = window.innerWidth < 768;
+    const thead = document.getElementById('rosterTableHead');
+    if (thead) {
+      const actionCls = state.isFinalized
+        ? 'text-end d-none'
+        : isMobile
+          ? 'text-start'
+          : 'text-end';
+      thead.innerHTML = isMobile
+        ? `<tr>
+            <th>Suffix</th>
+            <th>Status</th>
+            <th class="${actionCls}" id="actionColHeader">Action</th>
+            <th>Student Name</th>
+            <th>Roll Number</th>
+            <th>#</th>
+          </tr>`
+        : `<tr>
+            <th>#</th>
+            <th>Roll Number</th>
+            <th>Suffix</th>
+            <th>Student Name</th>
+            <th>Status</th>
+            <th class="${actionCls}" id="actionColHeader">Action</th>
+          </tr>`;
+    }
+
     const tbody = document.getElementById('rosterTableBody');
     if (filtered.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No matching students found.</td></tr>';
@@ -107,12 +134,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       .map((student, idx) => {
         const actionCell = state.isFinalized
           ? ''
-          : `<td class="text-end">
+          : `<td class="${isMobile ? 'text-start' : 'text-end'} text-nowrap">
               <div class="btn-group btn-group-sm">
                 <button type="button" class="btn ${student.status === 'PRESENT' ? 'btn-success' : 'btn-outline-success'}" data-roll="${student.rollNumber}" data-set="PRESENT">Present</button>
                 <button type="button" class="btn ${student.status === 'ABSENT' ? 'btn-danger' : 'btn-outline-danger'}" data-roll="${student.rollNumber}" data-set="ABSENT">Absent</button>
               </div>
             </td>`;
+
+        if (isMobile) {
+          return `
+            <tr>
+              <td class="font-monospace fw-semibold">${escapeHtml(student.suffix)}</td>
+              <td>${renderStatusBadge(student.status)}</td>
+              ${actionCell}
+              <td class="text-nowrap">${escapeHtml(student.name || '-')}</td>
+              <td><span class="roll-chip">${escapeHtml(student.rollNumber)}</span></td>
+              <td class="text-muted small">${idx + 1}</td>
+            </tr>
+          `;
+        }
 
         return `
           <tr>
@@ -127,6 +167,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       })
       .join('');
   }
+
+  let lastMobileState = window.innerWidth < 768;
+  window.addEventListener('resize', () => {
+    const nowMobile = window.innerWidth < 768;
+    if (nowMobile !== lastMobileState) {
+      lastMobileState = nowMobile;
+      renderTable();
+    }
+  });
 
   document.getElementById('rosterTableBody').addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-roll]');

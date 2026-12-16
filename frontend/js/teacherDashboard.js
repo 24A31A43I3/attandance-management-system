@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dl = document.getElementById('studentRollDatalist');
       if (dl && stuRes?.data?.students) {
         dl.innerHTML = stuRes.data.students
-          .map((s) => `<option value="${escapeHtml(s.rollNumber)}">${escapeHtml(s.sectionCode)} - ${escapeHtml(s.name || '')}</option>`)
+          .map((s) => `<option value="${escapeHtml(s.rollNumber)}">${escapeHtml(s.name || '')} (${escapeHtml(s.sectionCode)})</option>`)
           .join('');
       }
     } catch {
@@ -51,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   function populateSectionDropdown() {
     const yearFilter = document.getElementById('teacherYearFilter').value;
     const select = document.getElementById('teacherSectionSelect');
-    const filtered = state.sections.filter((s) => yearFilter === 'ALL' || s.year === yearFilter);
+    const filtered = state.sections.filter((s) => !yearFilter || yearFilter === 'ALL' || s.year === yearFilter);
     select.innerHTML = filtered
       .map((s) => `<option value="${s.code}">${s.code} (${s.year} Year)</option>`)
       .join('');
@@ -111,8 +111,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       submitControls.classList.toggle('d-none', Boolean(data.isReadOnly));
     }
 
+    const rosterQuery = (document.getElementById('tRosterSearch')?.value || '').trim().toLowerCase();
+    const visibleRecords = state.draftRecords.filter(
+      (rec) =>
+        !rosterQuery ||
+        rec.rollNumber.toLowerCase().includes(rosterQuery) ||
+        (rec.name || '').toLowerCase().includes(rosterQuery)
+    );
+
     const tbody = document.getElementById('teacherRosterBody');
-    tbody.innerHTML = state.draftRecords
+    if (visibleRecords.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No matching student found.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = visibleRecords
       .map((rec, idx) => {
         let originHtml = '<span class="text-muted small">Pending</span>';
         if (data.isFinalized) {
@@ -154,6 +167,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('loadSectionBtn').addEventListener('click', loadSectionAttendance);
+  document.getElementById('tRosterSearch')?.addEventListener('input', renderSectionTable);
 
   document.getElementById('teacherRosterBody').addEventListener('click', (e) => {
     const toggleBtn = e.target.closest('.draft-toggle');
@@ -355,14 +369,38 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   async function loadStudentHistoryByRoll(roll) {
-    const normalized = String(roll || '').trim().toUpperCase();
-    if (!normalized) return;
-    document.getElementById('historyRollInput').value = normalized;
+    const query = String(roll || '').trim();
+    if (!query) return;
+    document.getElementById('historyRollInput').value = query;
     const container = document.getElementById('studentHistoryResult');
 
     try {
       setLoading(true);
-      const res = await apiRequest(`/attendance/student/${encodeURIComponent(normalized)}`);
+      const res = await apiRequest(`/attendance/student/${encodeURIComponent(query)}`);
+      if (res.data.multipleMatches) {
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-header bg-white fw-bold">Select Matching Student (${res.data.matches.length})</div>
+            <div class="list-group list-group-flush">
+              ${res.data.matches
+                .map(
+                  (m) => `
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center pick-student-history" data-roll="${escapeHtml(m.rollNumber)}">
+                  <div>
+                    <span class="roll-chip me-2">${escapeHtml(m.rollNumber)}</span>
+                    <strong>${escapeHtml(m.name)}</strong>
+                  </div>
+                  <span class="badge text-bg-primary">${escapeHtml(m.sectionCode)}</span>
+                </button>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
       const { student, summary, records } = res.data;
 
       container.innerHTML = `
@@ -427,9 +465,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Student History
+  document.getElementById('studentHistoryResult').addEventListener('click', (e) => {
+    const btn = e.target.closest('.pick-student-history');
+    if (btn) {
+      loadStudentHistoryByRoll(btn.getAttribute('data-roll'));
+    }
+  });
+
   document.getElementById('studentHistoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const roll = document.getElementById('historyRollInput').value.trim().toUpperCase();
+    const roll = document.getElementById('historyRollInput').value.trim();
     await loadStudentHistoryByRoll(roll);
   });
 
@@ -530,10 +575,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    if (hash === '#III-A' || hash === '#III-B' || hash === '#III-C') {
+    if (['#II-A', '#II-B', '#II-C', '#III-A', '#III-B', '#III-C'].includes(hash)) {
       const secCode = hash.slice(1);
       const tabBtn = document.querySelector('button[data-bs-target="#sectionTab"]');
       if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+      const yearSelect = document.getElementById('teacherYearFilter');
+      if (yearSelect) {
+        yearSelect.value = '';
+        populateSectionDropdown();
+      }
       const select = document.getElementById('teacherSectionSelect');
       if (select) {
         select.value = secCode;

@@ -25,13 +25,18 @@
               <div class="col-md-2 col-6">
                 <label class="form-label small fw-semibold">Year</label>
                 <select id="hodYearFilter" class="form-select form-select-sm">
+                  <option value="">All Years (II &amp; III)</option>
+                  <option value="II">II Year</option>
                   <option value="III">III Year</option>
                 </select>
               </div>
               <div class="col-md-2 col-6">
                 <label class="form-label small fw-semibold">Section</label>
                 <select id="hodSectionFilter" class="form-select form-select-sm">
-                  <option value="">All 3 Sections</option>
+                  <option value="">All 6 Sections</option>
+                  <option value="II-A">II-A</option>
+                  <option value="II-B">II-B</option>
+                  <option value="II-C">II-C</option>
                   <option value="III-A">III-A</option>
                   <option value="III-B">III-B</option>
                   <option value="III-C">III-C</option>
@@ -66,29 +71,38 @@
             </div>
             <div class="col-md-3 col-6">
               <div class="stat-card">
-                <div class="stat-label">Present Count</div>
-                <div class="stat-value text-success" id="hodPresent">0</div>
-                <div class="small text-muted" id="hodSectionsFinalized">0 / 3 sections finalized</div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <div class="stat-label mb-0">II Year Present</div>
+                  <span class="badge text-bg-success" id="hodSecondYearPct">0%</span>
+                </div>
+                <div class="stat-value text-success" id="hodSecondYearPresent">0 <span class="fs-6 fw-normal text-muted">/ 216</span></div>
+                <div class="small text-muted" id="hodSecondYearMeta">0 / 3 finalized &bull; Absent: 0</div>
               </div>
             </div>
             <div class="col-md-3 col-6">
               <div class="stat-card">
-                <div class="stat-label">Absent Count</div>
-                <div class="stat-value text-danger" id="hodAbsent">0</div>
-                <div class="small text-muted">Click any section for list</div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <div class="stat-label mb-0">III Year Present</div>
+                  <span class="badge text-bg-primary" id="hodThirdYearPct">0%</span>
+                </div>
+                <div class="stat-value text-primary" id="hodThirdYearPresent">0 <span class="fs-6 fw-normal text-muted">/ 216</span></div>
+                <div class="small text-muted" id="hodThirdYearMeta">0 / 3 finalized &bull; Absent: 0</div>
               </div>
             </div>
             <div class="col-md-3 col-6">
               <div class="stat-card">
-                <div class="stat-label">Attendance %</div>
-                <div class="stat-value text-dark" id="hodPct">0%</div>
-                <div class="small text-muted" id="hodMarkedMeta">0 marked</div>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <div class="stat-label mb-0">IV Year Present</div>
+                  <span class="badge text-bg-secondary" id="hodFourthYearPct">0%</span>
+                </div>
+                <div class="stat-value text-secondary" id="hodFourthYearPresent">0 <span class="fs-6 fw-normal text-muted">/ 216</span></div>
+                <div class="small text-muted" id="hodFourthYearMeta">Not yet enrolled</div>
               </div>
             </div>
           </div>
 
-          <!-- 4 Summary Blocks: III-A, III-B, III-C, and Total / 216 -->
-          <h6 class="fw-bold text-muted text-uppercase small mb-2">Section-Wise &amp; Total III Year Attendance</h6>
+          <!-- Section-Wise & Year-Wise Attendance Summary -->
+          <h6 class="fw-bold text-muted text-uppercase small mb-2">Section-Wise &amp; Year-Wise Attendance</h6>
           <div class="row g-3 mb-4" id="yearComparisonRow"></div>
         </div>
 
@@ -268,7 +282,7 @@
                         </div>
                         <div class="col-8">
                           <label class="form-label small fw-semibold">Student Roll Number</label>
-                          <input type="text" id="hrRollNumber" list="hodStudentRollDatalist" class="form-control form-control-sm text-uppercase font-monospace" placeholder="e.g., 24A31A4305" required />
+                          <input type="text" id="hrRollNumber" list="hodStudentRollDatalist" class="form-control form-control-sm text-uppercase font-monospace" placeholder="e.g., 25A31A4305 or 24A31A4305" required />
                         </div>
                       </div>
                       <div class="mb-2">
@@ -318,6 +332,9 @@
                 <span class="fw-bold"><i class="bi bi-people me-1 text-primary"></i> Manage Section Student Data</span>
                 <div class="d-flex gap-2 align-items-center">
                   <select id="manageSecSelect" class="form-select form-select-sm" style="width: 130px;">
+                    <option value="II-A">II-A</option>
+                    <option value="II-B">II-B</option>
+                    <option value="II-C">II-C</option>
                     <option value="III-A">III-A</option>
                     <option value="III-B">III-B</option>
                     <option value="III-C">III-C</option>

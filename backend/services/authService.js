@@ -1,5 +1,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const Student = require('../models/Student');
+const { ROLES } = require('../config/constants');
 const env = require('../config/env');
 const AppError = require('../utils/AppError');
 
@@ -32,6 +34,15 @@ async function loginUser(identifier, password) {
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
     throw new AppError('Invalid username/email or password.', 401);
+  }
+
+  if (user.role === ROLES.CR || user.role === ROLES.GR) {
+    const stu = await Student.findOne({ rollNumber: user.username.toUpperCase() })
+      .select('name')
+      .lean();
+    if (stu && stu.name && stu.name !== user.name) {
+      user.name = stu.name;
+    }
   }
 
   user.lastLoginAt = new Date();

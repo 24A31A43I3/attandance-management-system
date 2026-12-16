@@ -20,7 +20,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dl = document.getElementById('hodStudentRollDatalist');
       if (dl && stuRes?.data?.students) {
         dl.innerHTML = stuRes.data.students
-          .map((s) => `<option value="${escapeHtml(s.rollNumber)}">${escapeHtml(s.sectionCode)} - ${escapeHtml(s.name || '')}</option>`)
+          .map((s) => `<option value="${escapeHtml(s.rollNumber)}">${escapeHtml(s.name || '')} (${escapeHtml(s.sectionCode)})</option>`)
           .join('');
       }
     } catch {
@@ -46,30 +46,46 @@ document.addEventListener('DOMContentLoaded', async () => {
       const dateVal = document.getElementById('hodDateFilter').value;
       const sectionFilterVal = document.getElementById('hodSectionFilter').value;
 
+      const yearFilterVal = document.getElementById('hodYearFilter').value;
       const [res, summaryRes] = await Promise.all([
         apiRequest(`/hod/overview?${params.toString()}`),
-        sectionFilterVal
+        (sectionFilterVal || yearFilterVal)
           ? apiRequest(`/hod/overview?date=${encodeURIComponent(dateVal)}`)
           : Promise.resolve(null),
       ]);
 
       const { department, sections, date } = res.data;
       const summaryData = summaryRes ? summaryRes.data : res.data;
-      const allThreeSections = summaryData.sections;
+      const allSections = summaryData.sections;
       const summaryDept = summaryData.department;
 
-      document.getElementById('hodDeptStrength').textContent = department.totalDepartmentStrength;
-      document.getElementById('hodPresent').textContent = department.presentCount;
-      document.getElementById('hodAbsent').textContent = department.absentCount;
-      document.getElementById('hodPct').textContent = `${department.attendancePercentage}%`;
-      document.getElementById('hodSectionsFinalized').textContent =
-        `${department.finalizedSectionsCount} / ${department.totalSectionsCount} sections finalized`;
-      document.getElementById('hodMarkedMeta').textContent = `${department.markedCount} marked on ${date}`;
+      const secondYearSections = allSections.filter((s) => s.year === 'II');
+      const thirdYearSections = allSections.filter((s) => s.year === 'III');
 
-      // 4 Summary Blocks: 3 independent section blocks (III-A, III-B, III-C) + 4th Total Present / 216 block
-      const sectionBlocksHtml = allThreeSections
-        .map(
-          (sec) => `
+      const iiTotal = secondYearSections.reduce((acc, s) => acc + s.totalStudents, 0);
+      const iiPres = secondYearSections.reduce((acc, s) => acc + s.presentCount, 0);
+      const iiAbs = secondYearSections.reduce((acc, s) => acc + s.absentCount, 0);
+      const iiFin = secondYearSections.filter((s) => s.isFinalized).length;
+      const iiPct = iiTotal > 0 ? Number(((iiPres / iiTotal) * 100).toFixed(2)) : 0;
+
+      const iiiTotal = thirdYearSections.reduce((acc, s) => acc + s.totalStudents, 0);
+      const iiiPres = thirdYearSections.reduce((acc, s) => acc + s.presentCount, 0);
+      const iiiAbs = thirdYearSections.reduce((acc, s) => acc + s.absentCount, 0);
+      const iiiFin = thirdYearSections.filter((s) => s.isFinalized).length;
+      const iiiPct = iiiTotal > 0 ? Number(((iiiPres / iiiTotal) * 100).toFixed(2)) : 0;
+
+      document.getElementById('hodDeptStrength').textContent = department.totalDepartmentStrength;
+      document.getElementById('hodSecondYearPresent').innerHTML = `${iiPres} <span class="fs-6 fw-normal text-muted">/ ${iiTotal}</span>`;
+      document.getElementById('hodSecondYearPct').textContent = `${iiPct}%`;
+      document.getElementById('hodSecondYearMeta').textContent = `${iiFin} / ${secondYearSections.length} finalized • Absent: ${iiAbs}`;
+      document.getElementById('hodThirdYearPresent').innerHTML = `${iiiPres} <span class="fs-6 fw-normal text-muted">/ ${iiiTotal}</span>`;
+      document.getElementById('hodThirdYearPct').textContent = `${iiiPct}%`;
+      document.getElementById('hodThirdYearMeta').textContent = `${iiiFin} / ${thirdYearSections.length} finalized • Absent: ${iiiAbs}`;
+      document.getElementById('hodFourthYearPresent').innerHTML = `0 <span class="fs-6 fw-normal text-muted">/ 216</span>`;
+      document.getElementById('hodFourthYearPct').textContent = '0%';
+      document.getElementById('hodFourthYearMeta').textContent = 'Not yet enrolled';
+
+      const renderSectionBlock = (sec) => `
         <div class="col-lg-3 col-md-6">
           <div class="card h-100">
             <div class="card-body">
@@ -92,36 +108,57 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
           </div>
         </div>
-      `
-        )
-        .join('');
+      `;
 
-      const totalBlockHtml = `
-        <div class="col-lg-3 col-md-6">
-          <div class="card h-100 border-primary border-opacity-50 bg-primary bg-opacity-10">
-            <div class="card-body">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="fw-bold mb-0 text-primary">Total III Year</h6>
-                <span class="badge text-bg-primary">${summaryDept.attendancePercentage}%</span>
+      const renderYearTotalBlock = (yearLabel, yearSections) => {
+        const totalStu = yearSections.reduce((acc, s) => acc + s.totalStudents, 0);
+        const totalPres = yearSections.reduce((acc, s) => acc + s.presentCount, 0);
+        const totalAbs = yearSections.reduce((acc, s) => acc + s.absentCount, 0);
+        const finalizedCnt = yearSections.filter((s) => s.isFinalized).length;
+        const pct = totalStu > 0 ? Number(((totalPres / totalStu) * 100).toFixed(2)) : 0;
+        return `
+          <div class="col-lg-3 col-md-6">
+            <div class="card h-100 border-primary border-opacity-50 bg-primary bg-opacity-10">
+              <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h6 class="fw-bold mb-0 text-primary">Total ${escapeHtml(yearLabel)}</h6>
+                  <span class="badge text-bg-primary">${pct}%</span>
+                </div>
+                <div class="fs-5 fw-bold text-primary mb-1">${totalPres} <span class="fs-6 fw-normal text-muted">/ ${totalStu}</span></div>
+                <div class="progress mb-2" style="height: 8px;">
+                  <div class="progress-bar bg-primary" style="width: ${pct}%"></div>
+                </div>
+                <div class="d-flex justify-content-between small text-muted">
+                  <span class="text-danger">Absent: <strong>${totalAbs}</strong></span>
+                  <span>Finalized: ${finalizedCnt}/${yearSections.length}</span>
+                </div>
               </div>
-              <div class="fs-5 fw-bold text-primary mb-1">${summaryDept.presentCount} <span class="fs-6 fw-normal text-muted">/ ${summaryDept.totalDepartmentStrength}</span></div>
-              <div class="progress mb-2" style="height: 8px;">
-                <div class="progress-bar bg-primary" style="width: ${
-                  summaryDept.totalDepartmentStrength > 0
-                    ? Number(((summaryDept.presentCount / summaryDept.totalDepartmentStrength) * 100).toFixed(2))
-                    : 0
-                }%"></div>
-              </div>
-              <div class="d-flex justify-content-between small text-muted">
-                <span class="text-danger">Absent: <strong>${summaryDept.absentCount}</strong></span>
-                <span>Finalized: ${summaryDept.finalizedSectionsCount}/${summaryDept.totalSectionsCount}</span>
+            </div>
+          </div>
+        `;
+      };
+
+      const deptTotalHtml = `
+        <div class="col-12">
+          <div class="card border-dark border-opacity-25 bg-light">
+            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div class="fw-bold text-dark">Department Total (II &amp; III Year): <span class="text-primary">${summaryDept.presentCount} / ${summaryDept.totalDepartmentStrength}</span> Present</div>
+              <div class="d-flex gap-3 small">
+                <span class="text-danger fw-semibold">Absent: ${summaryDept.absentCount}</span>
+                <span class="text-muted">Finalized: ${summaryDept.finalizedSectionsCount}/${summaryDept.totalSectionsCount}</span>
+                <span class="badge text-bg-dark">${summaryDept.attendancePercentage}%</span>
               </div>
             </div>
           </div>
         </div>
       `;
 
-      document.getElementById('yearComparisonRow').innerHTML = sectionBlocksHtml + totalBlockHtml;
+      document.getElementById('yearComparisonRow').innerHTML =
+        secondYearSections.map(renderSectionBlock).join('') +
+        renderYearTotalBlock('II Year', secondYearSections) +
+        thirdYearSections.map(renderSectionBlock).join('') +
+        renderYearTotalBlock('III Year', thirdYearSections) +
+        deptTotalHtml;
 
       // Section cards (without prefixes)
       document.getElementById('sectionsGrid').innerHTML = sections
@@ -302,14 +339,38 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('loadDayRecordsBtn').addEventListener('click', loadDayRecords);
 
   async function lookupRollHistory(roll) {
-    const normalized = String(roll || '').trim().toUpperCase();
-    if (!normalized) return;
-    document.getElementById('hodRollHistoryInput').value = normalized;
+    const query = String(roll || '').trim();
+    if (!query) return;
+    document.getElementById('hodRollHistoryInput').value = query;
     const container = document.getElementById('hodRollHistoryResult');
 
     try {
       setLoading(true);
-      const res = await apiRequest(`/attendance/student/${encodeURIComponent(normalized)}`);
+      const res = await apiRequest(`/attendance/student/${encodeURIComponent(query)}`);
+      if (res.data.multipleMatches) {
+        container.innerHTML = `
+          <div class="card">
+            <div class="card-header bg-white fw-bold">Select Matching Student (${res.data.matches.length})</div>
+            <div class="list-group list-group-flush">
+              ${res.data.matches
+                .map(
+                  (m) => `
+                <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center hod-pick-student-history" data-roll="${escapeHtml(m.rollNumber)}">
+                  <div>
+                    <span class="roll-chip me-2">${escapeHtml(m.rollNumber)}</span>
+                    <strong>${escapeHtml(m.name)}</strong>
+                  </div>
+                  <span class="badge text-bg-primary">${escapeHtml(m.sectionCode)}</span>
+                </button>
+              `
+                )
+                .join('')}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
       const { student, summary, records } = res.data;
 
       container.innerHTML = `
@@ -373,9 +434,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     lookupRollHistory(roll);
   });
 
+  document.getElementById('hodRollHistoryResult').addEventListener('click', (e) => {
+    const btn = e.target.closest('.hod-pick-student-history');
+    if (btn) {
+      lookupRollHistory(btn.getAttribute('data-roll'));
+    }
+  });
+
   document.getElementById('hodRollHistoryForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const roll = document.getElementById('hodRollHistoryInput').value.trim().toUpperCase();
+    const roll = document.getElementById('hodRollHistoryInput').value.trim();
     await lookupRollHistory(roll);
   });
 
@@ -422,6 +490,49 @@ document.addEventListener('DOMContentLoaded', async () => {
       setLoading(false);
     }
   }
+
+  function syncHodSectionFilterOptions() {
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionSelect = document.getElementById('hodSectionFilter');
+    const prevValue = sectionSelect.value;
+
+    const yearSectionsMap = {
+      II: ['II-A', 'II-B', 'II-C'],
+      III: ['III-A', 'III-B', 'III-C'],
+    };
+    const allowedSections = year ? (yearSectionsMap[year] || []) : ['II-A', 'II-B', 'II-C', 'III-A', 'III-B', 'III-C'];
+    const allLabel = year ? `All ${year} Year Sections` : 'All 6 Sections';
+
+    sectionSelect.innerHTML = [
+      `<option value="">${allLabel}</option>`,
+      ...allowedSections.map((code) => `<option value="${code}">${code}</option>`),
+    ].join('');
+
+    sectionSelect.value = allowedSections.includes(prevValue) ? prevValue : '';
+  }
+
+  document.getElementById('hodYearFilter').addEventListener('change', async () => {
+    syncHodSectionFilterOptions();
+    await loadOverview();
+    if (document.getElementById('hodDayRecordsTab').classList.contains('active')) {
+      await loadDayRecords();
+    } else if (document.getElementById('hodDailyTab').classList.contains('active')) {
+      await loadDailyReport();
+    }
+  });
+
+  document.getElementById('hodSectionFilter').addEventListener('change', async () => {
+    const sectionCode = document.getElementById('hodSectionFilter').value;
+    if (sectionCode.startsWith('II-')) {
+      document.getElementById('hodYearFilter').value = 'II';
+      syncHodSectionFilterOptions();
+      document.getElementById('hodSectionFilter').value = sectionCode;
+    } else if (sectionCode.startsWith('III-')) {
+      document.getElementById('hodYearFilter').value = 'III';
+      syncHodSectionFilterOptions();
+      document.getElementById('hodSectionFilter').value = sectionCode;
+    }
+  });
 
   document.getElementById('hodApplyFilterBtn').addEventListener('click', async () => {
     await loadOverview();
