@@ -480,5 +480,16 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     assert.equal(hostlersRes.status, 200);
     assert.equal(hostlersRes.body.data.count, 1);
     assert.equal(hostlersRes.body.data.students[0].rollNumber, stu3A.rollNumber);
+
+    // HOD & allotted Teacher can export filtered Hostlers Excel
+    const hodHostlerXlsx = await request(app)
+      .get('/api/students/export/excel?residenceType=HOSTLERS')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(hodHostlerXlsx.status, 200);
+
+    const teacherHostlerXlsx = await request(app)
+      .get('/api/students/export/excel?assignedOnly=true&residenceType=HOSTLERS')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(teacherHostlerXlsx.status, 200);
   });
 });

@@ -1,3 +1,4 @@
+const ExcelJS = require('exceljs');
 const Student = require('../models/Student');
 const Section = require('../models/Section');
 const { ROLES } = require('../config/constants');
@@ -5,85 +6,79 @@ const { buildFullRollNumber, normalizeSuffix } = require('../utils/rollNumberUti
 const { importStudentsBatch } = require('../services/studentImportService');
 const AppError = require('../utils/AppError');
 
+async function buildStudentFilterAndList(req) {
+  const filter = { isActive: true };
+  let allottedSections = null;
+
+  if (req.user.role === ROLES.CR || req.user.role === ROLES.GR) {
+    filter.sectionCode = req.user.assignedSection;
+  } else if (req.user.role === ROLES.TEACHER && String(req.query.assignedOnly) === 'true') {
+    const assignedSecs = await Section.find({
+      classTeacher: req.user._id,
+      isActive: true,
+    })
+      .select('code')
+      .lean();
+    allottedSections = assignedSecs.map((s) => s.code);
+    if (allottedSections.length === 0) {
+      return { students: [], allottedSections: [] };
+    }
+    if (req.query.sectionCode) {
+      const requested = String(req.query.sectionCode).trim().toUpperCase();
+      if (!allottedSections.includes(requested)) {
+        throw new AppError(`Access denied. You are not allotted as Class Teacher for ${requested}.`, 403);
+      }
+      filter.sectionCode = requested;
+    } else {
+      filter.sectionCode = { $in: allottedSections };
+    }
+    if (req.query.year) {
+      filter.year = String(req.query.year).trim().toUpperCase();
+    }
+    if (req.query.residenceType) {
+      const rt = String(req.query.residenceType).trim().toUpperCase();
+      filter.residenceType =
+        rt === 'HOSTLERS' ? { $in: ['COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL'] } : rt;
+    }
+    if (req.query.feeCategory) {
+      filter.feeCategory = String(req.query.feeCategory).trim().toUpperCase();
+    }
+  } else {
+    if (req.query.sectionCode) {
+      filter.sectionCode = String(req.query.sectionCode).trim().toUpperCase();
+    }
+    if (req.query.year) {
+      filter.year = String(req.query.year).trim().toUpperCase();
+    }
+    if (req.query.residenceType) {
+      const rt = String(req.query.residenceType).trim().toUpperCase();
+      filter.residenceType =
+        rt === 'HOSTLERS' ? { $in: ['COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL'] } : rt;
+    }
+    if (req.query.feeCategory) {
+      filter.feeCategory = String(req.query.feeCategory).trim().toUpperCase();
+    }
+  }
+
+  if (req.query.search) {
+    const q = String(req.query.search)
+      .trim()
+      .slice(0, 50)
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    filter.$or = [
+      { rollNumber: { $regex: q, $options: 'i' } },
+      { name: { $regex: q, $options: 'i' } },
+      { residenceNote: { $regex: q, $options: 'i' } },
+    ];
+  }
+
+  const students = await Student.find(filter).sort({ sectionCode: 1, rollNumber: 1 }).lean();
+  return { students, allottedSections };
+}
+
 async function listStudents(req, res, next) {
   try {
-    const filter = { isActive: true };
-
-    let allottedSections = null;
-
-    if (req.user.role === ROLES.CR || req.user.role === ROLES.GR) {
-      filter.sectionCode = req.user.assignedSection;
-    } else if (req.user.role === ROLES.TEACHER && String(req.query.assignedOnly) === 'true') {
-      const assignedSecs = await Section.find({
-        classTeacher: req.user._id,
-        isActive: true,
-      })
-        .select('code')
-        .lean();
-      allottedSections = assignedSecs.map((s) => s.code);
-      if (allottedSections.length === 0) {
-        return res.status(200).json({
-          success: true,
-          data: { count: 0, students: [], allottedSections: [] },
-        });
-      }
-      if (req.query.sectionCode) {
-        const requested = String(req.query.sectionCode).trim().toUpperCase();
-        if (!allottedSections.includes(requested)) {
-          return next(
-            new AppError(`Access denied. You are not allotted as Class Teacher for ${requested}.`, 403)
-          );
-        }
-        filter.sectionCode = requested;
-      } else {
-        filter.sectionCode = { $in: allottedSections };
-      }
-      if (req.query.year) {
-        filter.year = String(req.query.year).trim().toUpperCase();
-      }
-      if (req.query.residenceType) {
-        const rt = String(req.query.residenceType).trim().toUpperCase();
-        if (rt === 'HOSTLERS') {
-          filter.residenceType = { $in: ['COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL'] };
-        } else {
-          filter.residenceType = rt;
-        }
-      }
-      if (req.query.feeCategory) {
-        filter.feeCategory = String(req.query.feeCategory).trim().toUpperCase();
-      }
-    } else {
-      if (req.query.sectionCode) {
-        filter.sectionCode = String(req.query.sectionCode).trim().toUpperCase();
-      }
-      if (req.query.year) {
-        filter.year = String(req.query.year).trim().toUpperCase();
-      }
-      if (req.query.residenceType) {
-        const rt = String(req.query.residenceType).trim().toUpperCase();
-        if (rt === 'HOSTLERS') {
-          filter.residenceType = { $in: ['COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL'] };
-        } else {
-          filter.residenceType = rt;
-        }
-      }
-      if (req.query.feeCategory) {
-        filter.feeCategory = String(req.query.feeCategory).trim().toUpperCase();
-      }
-    }
-
-    if (req.query.search) {
-      const q = String(req.query.search)
-        .trim()
-        .slice(0, 50)
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.$or = [
-        { rollNumber: { $regex: q, $options: 'i' } },
-        { name: { $regex: q, $options: 'i' } },
-      ];
-    }
-
-    const students = await Student.find(filter).sort({ sectionCode: 1, rollNumber: 1 }).lean();
+    const { students, allottedSections } = await buildStudentFilterAndList(req);
 
     res.status(200).json({
       success: true,
@@ -93,6 +88,100 @@ async function listStudents(req, res, next) {
         ...(allottedSections !== null ? { allottedSections } : {}),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function formatResidenceLabel(val) {
+  if (val === 'BUS') return 'Bus Student';
+  if (val === 'COLLEGE_HOSTEL') return 'College Hostler';
+  if (val === 'NON_COLLEGE_HOSTEL') return 'Non-College Hostler';
+  if (val === 'DAY_SCHOLAR') return 'Day Scholar';
+  return 'Unassigned';
+}
+
+async function exportStudentsExcel(req, res, next) {
+  try {
+    const { students } = await buildStudentFilterAndList(req);
+    const rt = String(req.query.residenceType || '').trim().toUpperCase();
+
+    let reportTitle = 'Students Directory';
+    let filePrefix = 'students';
+    if (rt === 'BUS') {
+      reportTitle = 'Bus Students Directory';
+      filePrefix = 'bus_students';
+    } else if (rt === 'COLLEGE_HOSTEL') {
+      reportTitle = 'College Hostlers Directory';
+      filePrefix = 'college_hostlers';
+    } else if (rt === 'NON_COLLEGE_HOSTEL') {
+      reportTitle = 'Non-College Hostlers Directory';
+      filePrefix = 'non_college_hostlers';
+    } else if (rt === 'HOSTLERS') {
+      reportTitle = 'Hostlers Directory (College & Non-College)';
+      filePrefix = 'hostlers';
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'AI Department Attendance System';
+    const sheet = workbook.addWorksheet(reportTitle.slice(0, 31));
+
+    sheet.addRow([`Department of Artificial Intelligence — ${reportTitle}`]);
+    sheet.getRow(1).font = { bold: true, size: 13 };
+    sheet.addRow([]);
+
+    const headerRow = sheet.addRow([
+      'S.No',
+      'Roll Number',
+      'Student Name',
+      'Year',
+      'Section',
+      'Fee Category',
+      'Transport / Hostel',
+      'Route / Hostel Details',
+    ]);
+    headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF0F2747' },
+    };
+
+    students.forEach((s, idx) => {
+      sheet.addRow([
+        idx + 1,
+        s.rollNumber,
+        s.name || '-',
+        s.year,
+        s.sectionCode,
+        s.feeCategory || 'UNASSIGNED',
+        formatResidenceLabel(s.residenceType),
+        s.residenceNote || '-',
+      ]);
+    });
+
+    sheet.columns = [
+      { width: 8 },
+      { width: 16 },
+      { width: 34 },
+      { width: 8 },
+      { width: 10 },
+      { width: 16 },
+      { width: 22 },
+      { width: 32 },
+    ];
+
+    const secSuffix = req.query.sectionCode ? `_${String(req.query.sectionCode).trim().toUpperCase()}` : '';
+    const filename = `${filePrefix}${secSuffix}.xlsx`;
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+
+    await workbook.xlsx.write(res);
+    res.end();
   } catch (err) {
     next(err);
   }
@@ -217,6 +306,7 @@ async function updateStudent(req, res, next) {
 
 module.exports = {
   listStudents,
+  exportStudentsExcel,
   createStudent,
   importStudents,
   updateStudent,

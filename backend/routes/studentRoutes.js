@@ -12,6 +12,13 @@ const router = express.Router();
 router.use(protect);
 
 router.get('/', listStudentsValidator, validateRequest, studentController.listStudents);
+router.get(
+  '/export/excel',
+  authorizeRoles(ROLES.ADMIN, ROLES.HOD, ROLES.TEACHER),
+  listStudentsValidator,
+  validateRequest,
+  studentController.exportStudentsExcel
+);
 router.post(
   '/',
   authorizeRoles(ROLES.ADMIN, ROLES.HOD),

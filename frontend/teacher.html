@@ -334,7 +334,12 @@
             <div class="card">
               <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="fw-bold"><i class="bi bi-bus-front me-1 text-primary"></i> Assigned Class Bus Students</span>
-                <input type="text" id="tBusSearchInput" class="form-control form-control-sm" placeholder="Search roll, name, route..." style="width: 210px;" />
+                <div class="d-flex gap-2 flex-wrap">
+                  <input type="text" id="tBusSearchInput" class="form-control form-control-sm" placeholder="Search roll, name, route..." style="width: 210px;" />
+                  <button id="tBusExportExcelBtn" class="btn btn-sm btn-success fw-semibold">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+                  </button>
+                </div>
               </div>
               <div class="table-responsive">
                 <table class="table table-sm table-hover align-middle mb-0">
@@ -370,6 +375,9 @@
                     <option value="NON_COLLEGE_HOSTEL">Non-College Hostlers Only</option>
                   </select>
                   <input type="text" id="tHostelSearchInput" class="form-control form-control-sm" placeholder="Search roll, name, hostel..." style="width: 200px;" />
+                  <button id="tHostelExportExcelBtn" class="btn btn-sm btn-success fw-semibold">
+                    <i class="bi bi-file-earmark-excel me-1"></i> Export Excel
+                  </button>
                 </div>
               </div>
               <div class="table-responsive">

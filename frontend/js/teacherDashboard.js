@@ -776,6 +776,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('tBusStudentsTabBtn')?.addEventListener('click', loadTeacherBusStudents);
   document.getElementById('tBusSearchInput')?.addEventListener('input', loadTeacherBusStudents);
+  document.getElementById('tBusExportExcelBtn')?.addEventListener('click', () => {
+    const params = new URLSearchParams({ assignedOnly: 'true', residenceType: 'BUS' });
+    const q = document.getElementById('tBusSearchInput').value.trim();
+    if (q) params.set('search', q);
+    window.location.href = `/api/students/export/excel?${params.toString()}`;
+  });
 
   async function loadTeacherHostlers() {
     const typeFilter = document.getElementById('tHostelTypeFilter').value || 'HOSTLERS';
@@ -835,6 +841,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('tHostlersTabBtn')?.addEventListener('click', loadTeacherHostlers);
   document.getElementById('tHostelTypeFilter')?.addEventListener('change', loadTeacherHostlers);
   document.getElementById('tHostelSearchInput')?.addEventListener('input', loadTeacherHostlers);
+  document.getElementById('tHostelExportExcelBtn')?.addEventListener('click', () => {
+    const typeFilter = document.getElementById('tHostelTypeFilter').value || 'HOSTLERS';
+    const q = document.getElementById('tHostelSearchInput').value.trim();
+    const params = new URLSearchParams({ assignedOnly: 'true', residenceType: typeFilter });
+    if (q) params.set('search', q);
+    window.location.href = `/api/students/export/excel?${params.toString()}`;
+  });
 
   window.addEventListener('hashchange', handleTeacherHashNavigation);
   handleTeacherHashNavigation();
