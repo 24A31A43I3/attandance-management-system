@@ -329,3 +329,132 @@ body {
     flex: 1 1 auto;
   }
 }
+
+/* Password Watch Toggle & Animations */
+.password-toggle-btn {
+  border-color: #dee2e6;
+  color: #64748b;
+  background-color: #fff;
+  transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.password-toggle-btn:hover {
+  color: var(--brand-primary);
+  background-color: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.password-toggle-btn.is-visible {
+  color: var(--brand-primary);
+  background-color: #eff6ff;
+}
+
+.password-toggle-btn i {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.password-toggle-btn .eye-animating {
+  animation: eyeBlink 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pwd-revealed {
+  animation: pwdRevealPulse 0.35s ease;
+}
+
+@keyframes eyeBlink {
+  0% {
+    transform: scaleY(1) scaleX(1);
+  }
+  40% {
+    transform: scaleY(0.15) scaleX(1.15);
+  }
+  75% {
+    transform: scaleY(1.15) scaleX(0.95);
+  }
+  100% {
+    transform: scaleY(1) scaleX(1);
+  }
+}
+
+@keyframes pwdRevealPulse {
+  0% {
+    background-color: #eff6ff;
+  }
+  100% {
+    background-color: #ffffff;
+  }
+}
+
+/* Login Success & Dashboard Page Transition */
+.login-card-anim {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.4s ease;
+}
+
+.login-card-anim.login-success-exit {
+  transform: translateY(-18px) scale(0.97);
+  opacity: 0;
+}
+
+.login-transition-overlay {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(15, 39, 71, 0.96), rgba(30, 58, 138, 0.94));
+  color: #fff;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 1.5rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.login-transition-overlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.login-transition-check {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: rgba(25, 135, 84, 0.22);
+  border: 2px solid #4ade80;
+  color: #4ade80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2rem;
+  margin-bottom: 1rem;
+  animation: transitionPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes transitionPop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.dashboard-enter {
+  animation: dashboardSlideIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes dashboardSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

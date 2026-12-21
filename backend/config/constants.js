@@ -4,6 +4,7 @@ const ROLES = Object.freeze({
   GR: 'GR',
   TEACHER: 'TEACHER',
   HOD: 'HOD',
+  STUDENT: 'STUDENT',
 });
 
 const ALL_ROLES = Object.freeze(Object.values(ROLES));

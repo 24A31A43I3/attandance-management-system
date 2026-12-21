@@ -15,6 +15,8 @@ const sectionRoutes = require('./routes/sectionRoutes');
 const studentRoutes = require('./routes/studentRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const hodRoutes = require('./routes/hodRoutes');
+const studentPortalRoutes = require('./routes/studentPortalRoutes');
+const complaintRoutes = require('./routes/complaintRoutes');
 
 const app = express();
 
@@ -64,6 +66,8 @@ app.use('/api/sections', sectionRoutes);
 app.use('/api/students', studentRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/hod', hodRoutes);
+app.use('/api/student-portal', studentPortalRoutes);
+app.use('/api/complaints', complaintRoutes);
 
 // API 404 handler
 app.use('/api/*', notFoundHandler);

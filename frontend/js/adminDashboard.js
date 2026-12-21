@@ -183,5 +183,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  const adminComplaintsPanel = window.initComplaintsPanel
+    ? window.initComplaintsPanel('adminComplaintsContainer')
+    : null;
+
+  document.getElementById('adminComplaintsTabBtn')?.addEventListener('click', () => {
+    adminComplaintsPanel?.loadComplaints();
+  });
+
+  function handleAdminHash() {
+    if (window.location.hash === '#complaints') {
+      const btn = document.getElementById('adminComplaintsTabBtn');
+      if (btn) bootstrap.Tab.getOrCreateInstance(btn).show();
+      adminComplaintsPanel?.loadComplaints();
+    }
+  }
+
+  window.addEventListener('hashchange', handleAdminHash);
   await loadUsers();
+  handleAdminHash();
 });

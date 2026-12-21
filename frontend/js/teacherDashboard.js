@@ -611,8 +611,230 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadAuditLogs();
       }
       syncTeacherSidebarActive('#audit-logs');
+    } else if (hash === '#manage-students') {
+      const btn = document.getElementById('tManageStudentsTabBtn');
+      if (btn) {
+        bootstrap.Tab.getOrCreateInstance(btn).show();
+        loadTeacherManageStudents();
+      }
+      syncTeacherSidebarActive('#manage-students');
+    } else if (hash === '#bus-students') {
+      const btn = document.getElementById('tBusStudentsTabBtn');
+      if (btn) {
+        bootstrap.Tab.getOrCreateInstance(btn).show();
+        loadTeacherBusStudents();
+      }
+      syncTeacherSidebarActive('#bus-students');
+    } else if (hash === '#hostlers') {
+      const btn = document.getElementById('tHostlersTabBtn');
+      if (btn) {
+        bootstrap.Tab.getOrCreateInstance(btn).show();
+        loadTeacherHostlers();
+      }
+      syncTeacherSidebarActive('#hostlers');
     }
   }
+
+  // --- Class Teacher: Manage Students, Bus Students, Hostlers (Allotted Section Only) ---
+  async function loadTeacherManageStudents() {
+    const fee = document.getElementById('tMsFeeFilter').value;
+    const cat = document.getElementById('tMsCategoryFilter').value;
+    const q = document.getElementById('tMsSearchInput').value.trim();
+    const params = new URLSearchParams({ assignedOnly: 'true' });
+    if (fee) params.set('feeCategory', fee);
+    if (cat) params.set('residenceType', cat);
+    if (q) params.set('search', q);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/students?${params.toString()}`);
+      const allotted = res.data.allottedSections || [];
+      const banner = document.getElementById('tAssignedClassBanner');
+      if (banner) {
+        banner.innerHTML =
+          allotted.length > 0
+            ? `<i class="bi bi-shield-check me-1"></i> Showing students from your allotted Class Teacher section(s): <strong>${escapeHtml(allotted.join(', '))}</strong>.`
+            : '<i class="bi bi-info-circle me-1"></i> You are not currently allotted as Class Teacher for any section. Ask HOD to allot a section.';
+      }
+
+      const list = res.data.students || [];
+      const tbody = document.getElementById('tMsTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No assigned class students found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list
+        .map((s, idx) => {
+          const curRes = s.residenceType || 'UNASSIGNED';
+          const isBus = curRes === 'BUS';
+          const isHostler = curRes === 'COLLEGE_HOSTEL' || curRes === 'NON_COLLEGE_HOSTEL';
+          return `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td>
+            <select class="form-select form-select-sm t-ms-fee-select" data-id="${s._id}">
+              <option value="UNASSIGNED" ${(s.feeCategory || 'UNASSIGNED') === 'UNASSIGNED' ? 'selected' : ''}>Unassigned</option>
+              <option value="PMS" ${s.feeCategory === 'PMS' ? 'selected' : ''}>PMS</option>
+              <option value="NON-PMS" ${s.feeCategory === 'NON-PMS' ? 'selected' : ''}>NON-PMS</option>
+              <option value="NPMS" ${s.feeCategory === 'NPMS' ? 'selected' : ''}>NPMS</option>
+              <option value="MANAGEMENT" ${s.feeCategory === 'MANAGEMENT' ? 'selected' : ''}>Management</option>
+            </select>
+          </td>
+          <td>
+            <select class="form-select form-select-sm t-ms-cat-select" data-id="${s._id}">
+              <option value="UNASSIGNED" ${curRes === 'UNASSIGNED' ? 'selected' : ''}>Unassigned</option>
+              <option value="BUS" ${isBus ? 'selected' : ''} ${isHostler ? 'disabled' : ''}>Bus Student${isHostler ? ' (Locked)' : ''}</option>
+              <option value="COLLEGE_HOSTEL" ${curRes === 'COLLEGE_HOSTEL' ? 'selected' : ''} ${isBus ? 'disabled' : ''}>College Hostler${isBus ? ' (Locked)' : ''}</option>
+              <option value="NON_COLLEGE_HOSTEL" ${curRes === 'NON_COLLEGE_HOSTEL' ? 'selected' : ''} ${isBus ? 'disabled' : ''}>Non-College Hostler${isBus ? ' (Locked)' : ''}</option>
+              <option value="DAY_SCHOLAR" ${curRes === 'DAY_SCHOLAR' ? 'selected' : ''}>Day Scholar</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" class="form-control form-control-sm t-ms-note-input" data-id="${s._id}" value="${escapeHtml(s.residenceNote || '')}" placeholder="Bus No / Hostel Block..." />
+          </td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary t-ms-save-btn" data-id="${s._id}">Save</button>
+          </td>
+        </tr>
+      `;
+        })
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load assigned students.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('tManageStudentsTabBtn')?.addEventListener('click', loadTeacherManageStudents);
+  document.getElementById('tMsLoadBtn')?.addEventListener('click', loadTeacherManageStudents);
+  document.getElementById('tMsFeeFilter')?.addEventListener('change', loadTeacherManageStudents);
+  document.getElementById('tMsCategoryFilter')?.addEventListener('change', loadTeacherManageStudents);
+  document.getElementById('tMsTableBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.t-ms-save-btn');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const feeCategory = document.querySelector(`.t-ms-fee-select[data-id="${id}"]`)?.value;
+    const residenceType = document.querySelector(`.t-ms-cat-select[data-id="${id}"]`)?.value;
+    const residenceNote = document.querySelector(`.t-ms-note-input[data-id="${id}"]`)?.value.trim() || '';
+    try {
+      await apiRequest(`/students/${id}`, {
+        method: 'PATCH',
+        body: { feeCategory, residenceType, residenceNote },
+      });
+      showToast('Student details saved.', 'success');
+      await loadTeacherManageStudents();
+    } catch (err) {
+      showToast(err.message || 'Update failed.', 'danger');
+    }
+  });
+
+  async function loadTeacherBusStudents() {
+    const q = document.getElementById('tBusSearchInput').value.trim().toLowerCase();
+    try {
+      setLoading(true);
+      const res = await apiRequest('/students?assignedOnly=true&residenceType=BUS');
+      const allBus = res.data.students || [];
+      document.getElementById('tBusTotalCount').textContent = allBus.length;
+      document.getElementById('tBusIICount').textContent = allBus.filter((s) => s.year === 'II').length;
+      document.getElementById('tBusIIICount').textContent = allBus.filter((s) => s.year === 'III').length;
+
+      const filtered = allBus.filter(
+        (s) =>
+          !q ||
+          s.rollNumber.toLowerCase().includes(q) ||
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.residenceNote || '').toLowerCase().includes(q)
+      );
+      const tbody = document.getElementById('tBusTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No bus students found in your allotted class.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (s, idx) => `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td class="small text-muted">${escapeHtml(s.residenceNote || '-')}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load bus students.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('tBusStudentsTabBtn')?.addEventListener('click', loadTeacherBusStudents);
+  document.getElementById('tBusSearchInput')?.addEventListener('input', loadTeacherBusStudents);
+
+  async function loadTeacherHostlers() {
+    const typeFilter = document.getElementById('tHostelTypeFilter').value || 'HOSTLERS';
+    const q = document.getElementById('tHostelSearchInput').value.trim().toLowerCase();
+    try {
+      setLoading(true);
+      const res = await apiRequest('/students?assignedOnly=true&residenceType=HOSTLERS');
+      const allHostlers = res.data.students || [];
+      document.getElementById('tHostelTotalCount').textContent = allHostlers.length;
+      document.getElementById('tHostelCollegeCount').textContent = allHostlers.filter(
+        (s) => s.residenceType === 'COLLEGE_HOSTEL'
+      ).length;
+      document.getElementById('tHostelNonCollegeCount').textContent = allHostlers.filter(
+        (s) => s.residenceType === 'NON_COLLEGE_HOSTEL'
+      ).length;
+
+      const filtered = allHostlers.filter((s) => {
+        const okType = typeFilter === 'HOSTLERS' || s.residenceType === typeFilter;
+        const okSearch =
+          !q ||
+          s.rollNumber.toLowerCase().includes(q) ||
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.residenceNote || '').toLowerCase().includes(q);
+        return okType && okSearch;
+      });
+
+      const tbody = document.getElementById('tHostelTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hostlers found in your allotted class.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (s, idx) => `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td>
+            <span class="badge ${s.residenceType === 'COLLEGE_HOSTEL' ? 'text-bg-success' : 'text-bg-warning'}">
+              ${s.residenceType === 'COLLEGE_HOSTEL' ? 'College Hostler' : 'Non-College Hostler'}
+            </span>
+          </td>
+          <td class="small text-muted">${escapeHtml(s.residenceNote || '-')}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load hostlers.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('tHostlersTabBtn')?.addEventListener('click', loadTeacherHostlers);
+  document.getElementById('tHostelTypeFilter')?.addEventListener('change', loadTeacherHostlers);
+  document.getElementById('tHostelSearchInput')?.addEventListener('input', loadTeacherHostlers);
 
   window.addEventListener('hashchange', handleTeacherHashNavigation);
   handleTeacherHashNavigation();

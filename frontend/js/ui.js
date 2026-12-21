@@ -84,8 +84,44 @@ function formatDateTimeIST(isoStr) {
   });
 }
 
+function initPasswordToggles() {
+  document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+    if (btn.dataset.bound === 'true') return;
+    btn.dataset.bound = 'true';
+
+    btn.addEventListener('click', () => {
+      const targetSelector = btn.getAttribute('data-toggle-password');
+      const input = document.querySelector(targetSelector);
+      if (!input) return;
+
+      const icon = btn.querySelector('i');
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      btn.classList.toggle('is-visible', !showing);
+      btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+      btn.setAttribute('title', showing ? 'Show password' : 'Hide password');
+
+      if (icon) {
+        icon.classList.remove('bi-eye', 'bi-eye-slash', 'eye-animating');
+        void icon.offsetWidth;
+        icon.classList.add(showing ? 'bi-eye' : 'bi-eye-slash', 'eye-animating');
+      }
+
+      input.classList.remove('pwd-revealed');
+      void input.offsetWidth;
+      if (!showing) {
+        input.classList.add('pwd-revealed');
+      }
+      input.focus({ preventScroll: true });
+    });
+  });
+}
+
+document.addEventListener('DOMContentLoaded', initPasswordToggles);
+
 window.showToast = showToast;
 window.setLoading = setLoading;
 window.escapeHtml = escapeHtml;
 window.renderStatusBadge = renderStatusBadge;
 window.formatDateTimeIST = formatDateTimeIST;
+window.initPasswordToggles = initPasswordToggles;

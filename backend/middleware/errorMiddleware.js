@@ -32,7 +32,7 @@ function errorHandler(err, _req, res, _next) {
 
   const payload = {
     success: false,
-    message,
+    message: env.nodeEnv === 'production' && statusCode >= 500 ? 'Internal server error' : message,
   };
 
   if (details) {

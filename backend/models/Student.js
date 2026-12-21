@@ -1,6 +1,9 @@
 const mongoose = require('mongoose');
 const { SECTION_CODES, YEARS } = require('../config/constants');
 
+const RESIDENCE_TYPES = ['UNASSIGNED', 'BUS', 'COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL', 'DAY_SCHOLAR'];
+const FEE_CATEGORIES = ['UNASSIGNED', 'PMS', 'NON-PMS', 'NPMS', 'MANAGEMENT'];
+
 const studentSchema = new mongoose.Schema(
   {
     rollNumber: {
@@ -45,6 +48,22 @@ const studentSchema = new mongoose.Schema(
       lowercase: true,
       default: '',
     },
+    residenceType: {
+      type: String,
+      enum: RESIDENCE_TYPES,
+      default: 'UNASSIGNED',
+    },
+    feeCategory: {
+      type: String,
+      enum: FEE_CATEGORIES,
+      default: 'UNASSIGNED',
+    },
+    residenceNote: {
+      type: String,
+      trim: true,
+      maxlength: [150, 'Transport/Hostel note cannot exceed 150 characters'],
+      default: '',
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -66,3 +85,5 @@ studentSchema.index({ sectionCode: 1, suffix: 1 });
 studentSchema.index({ year: 1, sectionCode: 1 });
 
 module.exports = mongoose.model('Student', studentSchema);
+module.exports.RESIDENCE_TYPES = RESIDENCE_TYPES;
+module.exports.FEE_CATEGORIES = FEE_CATEGORIES;

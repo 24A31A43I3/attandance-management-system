@@ -18,6 +18,10 @@ async function initAuthenticatedLayout({ allowedRoles = [], pageTitle = 'Dashboa
 function renderSidebarAndTopbar(user, pageTitle, activeNav) {
   const sidebarEl = document.getElementById('appSidebar');
   const topbarEl = document.getElementById('appTopbar');
+  const mainContentEl = document.querySelector('.main-content');
+  if (mainContentEl) {
+    mainContentEl.classList.add('dashboard-enter');
+  }
 
   const navGroups = [];
   if (user.role === 'ADMIN') {
@@ -25,7 +29,19 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       heading: 'Administration',
       items: [
         { id: 'admin', href: '/admin.html', icon: 'bi-shield-lock', label: 'User Accounts & Roles' },
+        { id: 'admin-complaints', href: '/admin.html#complaints', icon: 'bi-chat-left-text', label: 'Student Complaints' },
         { id: 'hod', href: '/hod.html', icon: 'bi-bar-chart-line', label: 'Dept. Analytics' },
+      ],
+    });
+  }
+  if (user.role === 'STUDENT') {
+    navGroups.push({
+      heading: 'Student Portal',
+      items: [
+        { id: 'student', href: '/student.html#attendance', icon: 'bi-calendar-check', label: 'My Attendance' },
+        { id: 'student-details', href: '/student.html#details', icon: 'bi-person-vcard', label: 'My Details' },
+        { id: 'student-marks', href: '/student.html#marks', icon: 'bi-award', label: 'Marks History' },
+        { id: 'student-complaints', href: '/student.html#complaints', icon: 'bi-chat-left-text', label: 'Complaint History' },
       ],
     });
   }
@@ -34,6 +50,7 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       heading: 'Attendance',
       items: [
         { id: 'cr-gr', href: '/cr-gr.html', icon: 'bi-clipboard-check', label: `Section ${user.assignedSection}` },
+        { id: 'student', href: '/student.html#attendance', icon: 'bi-calendar-check', label: 'My Attendance & Complaints' },
       ],
     });
   }
@@ -60,6 +77,14 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
         { id: 'teacher-summary', href: '/teacher.html#section-summary', icon: 'bi-bar-chart-steps', label: 'Section All-Time Record' },
         { id: 'teacher-history', href: '/teacher.html#student-history', icon: 'bi-person-lines-fill', label: 'Student History' },
         { id: 'teacher-audit', href: '/teacher.html#audit-logs', icon: 'bi-shield-check', label: 'Audit History' },
+      ],
+    });
+    navGroups.push({
+      heading: 'Class Management',
+      items: [
+        { id: 'teacher-manage-students', href: '/teacher.html#manage-students', icon: 'bi-people-fill', label: 'Manage Students' },
+        { id: 'teacher-bus-students', href: '/teacher.html#bus-students', icon: 'bi-bus-front', label: 'Bus Students' },
+        { id: 'teacher-hostlers', href: '/teacher.html#hostlers', icon: 'bi-building', label: 'Hostlers' },
       ],
     });
   }
@@ -99,6 +124,10 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       items: [
         { id: 'hod-staff', href: '/hod.html#manage-staff', icon: 'bi-person-plus', label: 'Teachers & CR/GR' },
         { id: 'hod-sections', href: '/hod.html#manage-sections', icon: 'bi-diagram-3', label: 'Class Teachers & Data' },
+        { id: 'hod-manage-students', href: '/hod.html#manage-students', icon: 'bi-people-fill', label: 'Manage Students' },
+        { id: 'hod-bus-students', href: '/hod.html#bus-students', icon: 'bi-bus-front', label: 'Bus Students' },
+        { id: 'hod-hostlers', href: '/hod.html#hostlers', icon: 'bi-building', label: 'Hostlers' },
+        { id: 'hod-complaints', href: '/hod.html#complaints', icon: 'bi-chat-left-text', label: 'Student Complaints' },
       ],
     });
   }

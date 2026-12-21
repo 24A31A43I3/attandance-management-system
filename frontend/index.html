@@ -10,10 +10,10 @@
 </head>
 <body class="bg-light d-flex align-items-center justify-content-center min-vh-100 p-3">
   <div class="container" style="max-width: 440px;">
-    <div class="card shadow-sm border-0">
+    <div class="card shadow-sm border-0 login-card-anim" id="loginCard">
       <div class="card-body p-4 p-md-5">
         <div class="text-center mb-4">
-          <img src="/assets/pragati-logo.png" alt="Pragati University" class="img-fluid mb-3" style="max-height: 54px; object-fit: contain;" />
+          <img src="/assets/pragati-logo.png" alt="Pragati University" class="img-fluid mb-3 d-inline-block" style="max-height: 54px; object-fit: contain; transform: translateX(-12px);" />
           <h4 class="fw-bold mb-1">Department of Artificial Intelligence</h4>
           <p class="text-muted small mb-0">Attendance Management System</p>
         </div>
@@ -34,6 +34,9 @@
             <div class="input-group">
               <span class="input-group-text"><i class="bi bi-lock"></i></span>
               <input type="password" class="form-control" id="password" placeholder="Enter password" required autocomplete="current-password" />
+              <button type="button" class="btn password-toggle-btn" data-toggle-password="#password" aria-label="Show password" title="Show password">
+                <i class="bi bi-eye"></i>
+              </button>
             </div>
           </div>
 
@@ -52,6 +55,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="/js/api.js"></script>
+  <script src="/js/ui.js"></script>
   <script src="/js/login.js"></script>
 </body>
 </html>

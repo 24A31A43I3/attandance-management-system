@@ -39,6 +39,91 @@ document.addEventListener('DOMContentLoaded', async () => {
     return params;
   }
 
+  function renderSectionCardsHtml(sectionsList) {
+    return sectionsList
+      .map(
+        (sec) => `
+        <div class="col-md-4 col-sm-6">
+          <div class="card section-card-clickable h-100" data-section="${escapeHtml(sec.code)}">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="fw-bold mb-0">${escapeHtml(sec.code)}</h5>
+                ${
+                  sec.isFinalized
+                    ? `<span class="badge text-bg-success">${sec.attendancePercentage}%</span>`
+                    : '<span class="badge text-bg-warning">Pending</span>'
+                }
+              </div>
+              <div class="small text-muted mb-2">Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` &bull; Class Teacher: <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}</div>
+              <div class="d-flex justify-content-between small">
+                <span class="text-success fw-semibold">Present: ${sec.presentCount}</span>
+                <span class="text-danger fw-semibold">Absent: ${sec.absentCount}</span>
+                <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
+              </div>
+              <div class="small text-muted mt-2 border-top pt-2">
+                ${
+                  sec.submittedByName
+                    ? `Submitted by ${escapeHtml(sec.submittedByName)} (${escapeHtml(sec.submittedByRole)})`
+                    : 'Not submitted yet'
+                }
+              </div>
+              <div class="small text-primary mt-2"><i class="bi bi-eye me-1"></i> Click to view absent list</div>
+            </div>
+          </div>
+        </div>
+      `
+      )
+      .join('');
+  }
+
+  async function openFilteredSectionsView({ year = '', sectionCode = '' } = {}) {
+    if (!year && !sectionCode) {
+      restoreFullDashboard();
+      return;
+    }
+    const dateVal = document.getElementById('hodDateFilter').value;
+    const params = new URLSearchParams({ date: dateVal });
+    if (year) params.set('year', year);
+    if (sectionCode) params.set('sectionCode', sectionCode);
+
+    try {
+      setLoading(true);
+      const secRes = await apiRequest(`/hod/overview?${params.toString()}`);
+      const secs = secRes.data.sections || [];
+
+      document.getElementById('hodOverviewSection')?.classList.add('d-none');
+      document.getElementById('hodMainTabs')?.classList.add('d-none');
+      document.getElementById('hodMainTabContent')?.classList.add('d-none');
+      document.getElementById('hodFilterBar')?.classList.remove('d-none');
+      document.getElementById('hodFilteredView')?.classList.remove('d-none');
+
+      document.getElementById('hodSingleSectionContent').innerHTML = `
+        <div class="row g-3">${renderSectionCardsHtml(secs)}</div>
+      `;
+    } catch (err) {
+      showToast(err.message || 'Failed to load section overview.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodSingleSectionContent')?.addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-section]');
+    if (!card) return;
+    await openSectionAbsenteesModal(card.getAttribute('data-section'));
+  });
+
+  function restoreFullDashboard() {
+    document.getElementById('hodFilteredView')?.classList.add('d-none');
+    const singleContent = document.getElementById('hodSingleSectionContent');
+    if (singleContent) singleContent.innerHTML = '';
+    document.getElementById('hodOverviewSection')?.classList.remove('d-none');
+    document.getElementById('hodMainTabs')?.classList.remove('d-none');
+    document.getElementById('hodMainTabContent')?.classList.remove('d-none');
+    document.getElementById('hodFilterBar')?.classList.remove('d-none');
+    setActivePaneOnly('hodSectionsTab');
+  }
+
   async function loadOverview() {
     try {
       setLoading(true);
@@ -160,40 +245,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderYearTotalBlock('III Year', thirdYearSections) +
         deptTotalHtml;
 
-      // Section cards (without prefixes)
-      document.getElementById('sectionsGrid').innerHTML = sections
-        .map(
-          (sec) => `
-        <div class="col-md-4 col-sm-6">
-          <div class="card section-card-clickable h-100" data-section="${escapeHtml(sec.code)}">
-            <div class="card-body">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <h5 class="fw-bold mb-0">${escapeHtml(sec.code)}</h5>
-                ${
-                  sec.isFinalized
-                    ? `<span class="badge text-bg-success">${sec.attendancePercentage}%</span>`
-                    : '<span class="badge text-bg-warning">Pending</span>'
-                }
-              </div>
-              <div class="small text-muted mb-2">Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` &bull; Class Teacher: <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}</div>
-              <div class="d-flex justify-content-between small">
-                <span class="text-success fw-semibold">Present: ${sec.presentCount}</span>
-                <span class="text-danger fw-semibold">Absent: ${sec.absentCount}</span>
-                <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
-              </div>
-              <div class="small text-muted mt-2 border-top pt-2">
-                ${
-                  sec.submittedByName
-                    ? `Submitted by ${escapeHtml(sec.submittedByName)} (${escapeHtml(sec.submittedByRole)})`
-                    : 'Not submitted yet'
-                }
-              </div>
-            </div>
-          </div>
-        </div>
-      `
-        )
-        .join('');
+      // Section cards (filtered by Year / Section dropdowns; shows all 6 II & III Year sections by default)
+      document.getElementById('sectionsGrid').innerHTML = renderSectionCardsHtml(sections);
     } catch (err) {
       showToast(err.message, 'danger');
     } finally {
@@ -513,7 +566,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('hodYearFilter').addEventListener('change', async () => {
     syncHodSectionFilterOptions();
-    await loadOverview();
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionCode = document.getElementById('hodSectionFilter').value;
+    if (year || sectionCode) {
+      await openFilteredSectionsView({ year, sectionCode });
+    } else {
+      restoreFullDashboard();
+      await loadOverview();
+    }
     if (document.getElementById('hodDayRecordsTab').classList.contains('active')) {
       await loadDayRecords();
     } else if (document.getElementById('hodDailyTab').classList.contains('active')) {
@@ -532,9 +592,23 @@ document.addEventListener('DOMContentLoaded', async () => {
       syncHodSectionFilterOptions();
       document.getElementById('hodSectionFilter').value = sectionCode;
     }
+    const year = document.getElementById('hodYearFilter').value;
+    if (year || sectionCode) {
+      await openFilteredSectionsView({ year, sectionCode });
+    } else {
+      restoreFullDashboard();
+      await loadOverview();
+    }
   });
 
   document.getElementById('hodApplyFilterBtn').addEventListener('click', async () => {
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionCode = document.getElementById('hodSectionFilter').value;
+    if (year || sectionCode) {
+      await openFilteredSectionsView({ year, sectionCode });
+      return;
+    }
+    restoreFullDashboard();
     await loadOverview();
     if (document.getElementById('hodDayRecordsTab').classList.contains('active')) {
       await loadDayRecords();
@@ -543,6 +617,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
   document.getElementById('hodDailyTabBtn').addEventListener('click', loadDailyReport);
+
+  const hodComplaintsPanel = window.initComplaintsPanel
+    ? window.initComplaintsPanel('hodComplaintsContainer')
+    : null;
+  document.getElementById('hodComplaintsTabBtn')?.addEventListener('click', () => {
+    hodComplaintsPanel?.loadComplaints();
+  });
   document.getElementById('loadDailyReportBtn').addEventListener('click', loadDailyReport);
 
   document.getElementById('downloadCsvBtn').addEventListener('click', () => {
@@ -577,6 +658,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   function setActivePaneOnly(targetPaneId) {
+    document.getElementById('hodFilteredView')?.classList.add('d-none');
+    document.getElementById('hodMainTabContent')?.classList.remove('d-none');
     document.querySelectorAll('.tab-content .tab-pane').forEach((pane) => {
       const isTarget = pane.id === targetPaneId;
       pane.classList.toggle('show', isTarget);
@@ -858,6 +941,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    if (hash === '#complaints') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodComplaintsTab');
+      hodComplaintsPanel?.loadComplaints();
+      return;
+    }
+
     if (hash === '#manage-sections') {
       overviewEl?.classList.add('d-none');
       tabsBarEl?.classList.add('d-none');
@@ -867,23 +959,246 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    // Default: Overview & Summary (or #section-III-A / III-B / III-C)
-    overviewEl?.classList.remove('d-none');
-    tabsBarEl?.classList.remove('d-none');
-    filterBarEl?.classList.remove('d-none');
-    const overviewTabBtn = document.querySelector('button[data-bs-target="#hodSectionsTab"]');
-    if (overviewTabBtn) {
-      bootstrap.Tab.getOrCreateInstance(overviewTabBtn).show();
-    } else {
-      setActivePaneOnly('hodSectionsTab');
+    if (hash === '#manage-students') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodManageStudentsTab');
+      loadManageStudents();
+      return;
+    }
+
+    if (hash === '#bus-students') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodBusStudentsTab');
+      loadBusStudents();
+      return;
+    }
+
+    if (hash === '#hostlers') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodHostlersTab');
+      loadHostlers();
+      return;
     }
 
     if (hash.startsWith('#section-')) {
       const secCode = hash.replace('#section-', '');
-      const card = document.querySelector(`[data-section="${secCode}"]`);
-      if (card) card.click();
+      openFilteredSectionsView({ sectionCode: secCode });
+      return;
+    }
+
+    // Default: Overview & Summary
+    restoreFullDashboard();
+  }
+
+  // --- Management: Manage Students, Bus Students, Hostlers ---
+  async function loadManageStudents() {
+    const sec = document.getElementById('msSectionFilter').value;
+    const fee = document.getElementById('msFeeFilter').value;
+    const cat = document.getElementById('msCategoryFilter').value;
+    const q = document.getElementById('msSearchInput').value.trim();
+    const params = new URLSearchParams();
+    if (sec) params.set('sectionCode', sec);
+    if (fee) params.set('feeCategory', fee);
+    if (cat) params.set('residenceType', cat);
+    if (q) params.set('search', q);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/students?${params.toString()}`);
+      const list = res.data.students || [];
+      const tbody = document.getElementById('msTableBody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center py-4 text-muted">No matching students found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list
+        .map((s, idx) => {
+          const curRes = s.residenceType || 'UNASSIGNED';
+          const isBus = curRes === 'BUS';
+          const isHostler = curRes === 'COLLEGE_HOSTEL' || curRes === 'NON_COLLEGE_HOSTEL';
+          return `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td>
+            <select class="form-select form-select-sm ms-fee-select" data-id="${s._id}">
+              <option value="UNASSIGNED" ${(s.feeCategory || 'UNASSIGNED') === 'UNASSIGNED' ? 'selected' : ''}>Unassigned</option>
+              <option value="PMS" ${s.feeCategory === 'PMS' ? 'selected' : ''}>PMS</option>
+              <option value="NON-PMS" ${s.feeCategory === 'NON-PMS' ? 'selected' : ''}>NON-PMS</option>
+              <option value="NPMS" ${s.feeCategory === 'NPMS' ? 'selected' : ''}>NPMS</option>
+              <option value="MANAGEMENT" ${s.feeCategory === 'MANAGEMENT' ? 'selected' : ''}>Management</option>
+            </select>
+          </td>
+          <td>
+            <select class="form-select form-select-sm ms-cat-select" data-id="${s._id}">
+              <option value="UNASSIGNED" ${curRes === 'UNASSIGNED' ? 'selected' : ''}>Unassigned</option>
+              <option value="BUS" ${isBus ? 'selected' : ''} ${isHostler ? 'disabled' : ''}>Bus Student${isHostler ? ' (Locked)' : ''}</option>
+              <option value="COLLEGE_HOSTEL" ${curRes === 'COLLEGE_HOSTEL' ? 'selected' : ''} ${isBus ? 'disabled' : ''}>College Hostler${isBus ? ' (Locked)' : ''}</option>
+              <option value="NON_COLLEGE_HOSTEL" ${curRes === 'NON_COLLEGE_HOSTEL' ? 'selected' : ''} ${isBus ? 'disabled' : ''}>Non-College Hostler${isBus ? ' (Locked)' : ''}</option>
+              <option value="DAY_SCHOLAR" ${curRes === 'DAY_SCHOLAR' ? 'selected' : ''}>Day Scholar</option>
+            </select>
+          </td>
+          <td>
+            <input type="text" class="form-control form-control-sm ms-note-input" data-id="${s._id}" value="${escapeHtml(s.residenceNote || '')}" placeholder="Bus No / Hostel Block..." />
+          </td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-primary ms-save-btn" data-id="${s._id}">Save</button>
+          </td>
+        </tr>
+      `;
+        })
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load students.', 'danger');
+    } finally {
+      setLoading(false);
     }
   }
+
+  document.getElementById('msLoadBtn')?.addEventListener('click', loadManageStudents);
+  document.getElementById('msSectionFilter')?.addEventListener('change', loadManageStudents);
+  document.getElementById('msFeeFilter')?.addEventListener('change', loadManageStudents);
+  document.getElementById('msCategoryFilter')?.addEventListener('change', loadManageStudents);
+
+  document.getElementById('msTableBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.ms-save-btn');
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const feeCategory = document.querySelector(`.ms-fee-select[data-id="${id}"]`)?.value;
+    const residenceType = document.querySelector(`.ms-cat-select[data-id="${id}"]`)?.value;
+    const residenceNote = document.querySelector(`.ms-note-input[data-id="${id}"]`)?.value.trim() || '';
+    try {
+      await apiRequest(`/students/${id}`, {
+        method: 'PATCH',
+        body: { feeCategory, residenceType, residenceNote },
+      });
+      showToast('Student details updated.', 'success');
+      await loadManageStudents();
+    } catch (err) {
+      showToast(err.message || 'Update failed.', 'danger');
+    }
+  });
+
+  async function loadBusStudents() {
+    const sec = document.getElementById('busSectionFilter').value;
+    const q = document.getElementById('busSearchInput').value.trim().toLowerCase();
+    const params = new URLSearchParams({ residenceType: 'BUS' });
+    if (sec) params.set('sectionCode', sec);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/students?${params.toString()}`);
+      const allBus = res.data.students || [];
+      document.getElementById('busTotalCount').textContent = allBus.length;
+      document.getElementById('busIICount').textContent = allBus.filter((s) => s.year === 'II').length;
+      document.getElementById('busIIICount').textContent = allBus.filter((s) => s.year === 'III').length;
+
+      const filtered = allBus.filter(
+        (s) =>
+          !q ||
+          s.rollNumber.toLowerCase().includes(q) ||
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.residenceNote || '').toLowerCase().includes(q)
+      );
+
+      const tbody = document.getElementById('busTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No bus students found. Assign students via Manage Students.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (s, idx) => `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td class="small text-muted">${escapeHtml(s.residenceNote || '-')}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load bus students.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('busSectionFilter')?.addEventListener('change', loadBusStudents);
+  document.getElementById('busSearchInput')?.addEventListener('input', loadBusStudents);
+
+  async function loadHostlers() {
+    const typeFilter = document.getElementById('hostelTypeFilter').value || 'HOSTLERS';
+    const sec = document.getElementById('hostelSectionFilter').value;
+    const q = document.getElementById('hostelSearchInput').value.trim().toLowerCase();
+
+    const params = new URLSearchParams({ residenceType: 'HOSTLERS' });
+    if (sec) params.set('sectionCode', sec);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/students?${params.toString()}`);
+      const allHostlers = res.data.students || [];
+      const collegeCount = allHostlers.filter((s) => s.residenceType === 'COLLEGE_HOSTEL').length;
+      const nonCollegeCount = allHostlers.filter((s) => s.residenceType === 'NON_COLLEGE_HOSTEL').length;
+
+      document.getElementById('hostelTotalCount').textContent = allHostlers.length;
+      document.getElementById('hostelCollegeCount').textContent = collegeCount;
+      document.getElementById('hostelNonCollegeCount').textContent = nonCollegeCount;
+
+      const filtered = allHostlers.filter((s) => {
+        const okType = typeFilter === 'HOSTLERS' || s.residenceType === typeFilter;
+        const okSearch =
+          !q ||
+          s.rollNumber.toLowerCase().includes(q) ||
+          (s.name || '').toLowerCase().includes(q) ||
+          (s.residenceNote || '').toLowerCase().includes(q);
+        return okType && okSearch;
+      });
+
+      const tbody = document.getElementById('hostelTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No hostlers found. Assign students via Manage Students.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered
+        .map(
+          (s, idx) => `
+        <tr>
+          <td class="text-muted small">${idx + 1}</td>
+          <td><span class="roll-chip">${escapeHtml(s.rollNumber)}</span></td>
+          <td>${escapeHtml(s.name || '-')}</td>
+          <td>${escapeHtml(s.sectionCode)}</td>
+          <td>
+            <span class="badge ${s.residenceType === 'COLLEGE_HOSTEL' ? 'text-bg-success' : 'text-bg-warning'}">
+              ${s.residenceType === 'COLLEGE_HOSTEL' ? 'College Hostler' : 'Non-College Hostler'}
+            </span>
+          </td>
+          <td class="small text-muted">${escapeHtml(s.residenceNote || '-')}</td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load hostlers.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hostelTypeFilter')?.addEventListener('change', loadHostlers);
+  document.getElementById('hostelSectionFilter')?.addEventListener('change', loadHostlers);
+  document.getElementById('hostelSearchInput')?.addEventListener('input', loadHostlers);
 
   window.addEventListener('hashchange', handleHodHashNavigation);
   handleHodHashNavigation();

@@ -369,4 +369,116 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     const relogin = await loginAs('24a31a4301', 'NewPass@2026');
     assert.equal(relogin.user.role, 'CR');
   });
+
+  it('allows every student to log in with rollno & pec@123, view attendance history, and submit complaints visible to HOD & Admin', async () => {
+    const stuAuth = await loginAs('25a31a4301', 'pec@123');
+    assert.equal(stuAuth.user.role, 'STUDENT');
+    assert.equal(stuAuth.user.assignedSection, 'II-A');
+
+    // Student cannot access HOD or Admin endpoints
+    const forbiddenHod = await request(app)
+      .get('/api/hod/overview')
+      .set('Authorization', `Bearer ${stuAuth.token}`);
+    assert.equal(forbiddenHod.status, 403);
+
+    // Student can view their own attendance history & marks placeholder
+    const myAtt = await request(app)
+      .get('/api/student-portal/my-attendance')
+      .set('Authorization', `Bearer ${stuAuth.token}`);
+    assert.equal(myAtt.status, 200);
+    assert.equal(myAtt.body.data.student.rollNumber, '25A31A4301');
+    assert.equal(myAtt.body.data.marksSummary.available, false);
+
+    // Student submits a complaint
+    const createComp = await request(app)
+      .post('/api/complaints')
+      .set('Authorization', `Bearer ${stuAuth.token}`)
+      .send({
+        category: 'ATTENDANCE',
+        subject: 'Attendance correction request',
+        description: 'I was present in class on 2026-12-21.',
+      });
+    assert.equal(createComp.status, 201);
+    const compId = createComp.body.data.complaint._id;
+
+    // Student sees it in their complaint history
+    const myComps = await request(app)
+      .get('/api/complaints/my')
+      .set('Authorization', `Bearer ${stuAuth.token}`);
+    assert.equal(myComps.status, 200);
+    assert.equal(myComps.body.data.complaints.length, 1);
+
+    // HOD and Admin can view and resolve the complaint
+    const hodComps = await request(app)
+      .get('/api/complaints')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(hodComps.status, 200);
+    assert.equal(hodComps.body.data.counts.open, 1);
+
+    const resolveComp = await request(app)
+      .patch(`/api/complaints/${compId}`)
+      .set('Authorization', `Bearer ${adminAuth.token}`)
+      .send({ status: 'RESOLVED', adminRemarks: 'Verified with Class Teacher.' });
+    assert.equal(resolveComp.status, 200);
+    assert.equal(resolveComp.body.data.complaint.status, 'RESOLVED');
+  });
+
+  it('enforces assigned-class scope, PMS/Management fee types, Bus/Hostler mutual exclusion, and hides sensitive info', async () => {
+    const stuAuth = await loginAs('25a31a4301', 'pec@123');
+    assert.equal(stuAuth.user.password, undefined);
+
+    // Seshu Mam (allotted to III-A) only gets III-A students when assignedOnly=true
+    const seshuAssigned = await request(app)
+      .get('/api/students?assignedOnly=true')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(seshuAssigned.status, 200);
+    assert.deepEqual(seshuAssigned.body.data.allottedSections, ['III-A']);
+    assert.equal(seshuAssigned.body.data.count, 72);
+
+    // Seshu Mam cannot query III-B with assignedOnly=true (403)
+    const seshuOther = await request(app)
+      .get('/api/students?assignedOnly=true&sectionCode=III-B')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(seshuOther.status, 403);
+
+    const stu3A = seshuAssigned.body.data.students[0];
+
+    // Student cannot edit their own details (403)
+    const stuEdit = await request(app)
+      .patch(`/api/students/${stu3A._id}`)
+      .set('Authorization', `Bearer ${stuAuth.token}`)
+      .send({ feeCategory: 'PMS' });
+    assert.equal(stuEdit.status, 403);
+
+    // Non-allotted teacher (Ramesh Sir) cannot edit III-A student (403)
+    const rameshEdit = await request(app)
+      .patch(`/api/students/${stu3A._id}`)
+      .set('Authorization', `Bearer ${rameshAuth.token}`)
+      .send({ feeCategory: 'PMS' });
+    assert.equal(rameshEdit.status, 403);
+
+    // Allotted Class Teacher (Seshu Mam) sets Management + College Hostler
+    const setHostler = await request(app)
+      .patch(`/api/students/${stu3A._id}`)
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ feeCategory: 'MANAGEMENT', residenceType: 'COLLEGE_HOSTEL', residenceNote: 'Block A - 102' });
+    assert.equal(setHostler.status, 200);
+    assert.equal(setHostler.body.data.student.feeCategory, 'MANAGEMENT');
+    assert.equal(setHostler.body.data.student.residenceType, 'COLLEGE_HOSTEL');
+
+    // Hostler cannot be directly changed to Bus Student (400)
+    const hostlerToBus = await request(app)
+      .patch(`/api/students/${stu3A._id}`)
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({ residenceType: 'BUS' });
+    assert.equal(hostlerToBus.status, 400);
+
+    // HOD filters hostlers and verifies
+    const hostlersRes = await request(app)
+      .get('/api/students?residenceType=HOSTLERS')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(hostlersRes.status, 200);
+    assert.equal(hostlersRes.body.data.count, 1);
+    assert.equal(hostlersRes.body.data.students[0].rollNumber, stu3A.rollNumber);
+  });
 });

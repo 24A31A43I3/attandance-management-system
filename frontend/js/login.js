@@ -37,12 +37,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         skipAuthRedirect: true,
       });
 
-      const role = res.data.user.role;
-      window.location.href = getRoleDashboardPath(role);
+      const user = res.data.user;
+      loginBtn.classList.remove('btn-primary');
+      loginBtn.classList.add('btn-success');
+      loginBtn.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i> Login Successful!';
+
+      const loginCard = document.getElementById('loginCard');
+      if (loginCard) {
+        loginCard.classList.add('login-success-exit');
+      }
+
+      const safeText = (str) =>
+        typeof window.escapeHtml === 'function'
+          ? window.escapeHtml(str)
+          : String(str || '').replace(/[&<>"']/g, '');
+
+      const overlay = document.createElement('div');
+      overlay.className = 'login-transition-overlay';
+      overlay.innerHTML = `
+        <div class="login-transition-check">
+          <i class="bi bi-check-lg"></i>
+        </div>
+        <h4 class="fw-bold mb-1">Welcome, ${safeText(user.name || user.username)}</h4>
+        <p class="text-white-50 mb-3">Opening ${safeText(user.role)} Dashboard...</p>
+        <div class="spinner-border spinner-border-sm text-light" role="status"></div>
+      `;
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => overlay.classList.add('active'));
+
+      setTimeout(() => {
+        window.location.href = getRoleDashboardPath(user.role);
+      }, 500);
     } catch (err) {
       errorBox.textContent = err.message || 'Login failed.';
       errorBox.classList.remove('d-none');
-    } finally {
       loginBtn.disabled = false;
       loginBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i> Sign In';
     }

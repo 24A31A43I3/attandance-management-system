@@ -25,6 +25,11 @@
               <i class="bi bi-mortarboard-fill me-1"></i> Registered Students (432)
             </button>
           </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#adminComplaintsTab" type="button" id="adminComplaintsTabBtn">
+              <i class="bi bi-chat-left-text me-1"></i> Student Complaints
+            </button>
+          </li>
         </ul>
 
         <div class="tab-content">
@@ -113,6 +118,10 @@
                 </table>
               </div>
             </div>
+          </div>
+
+          <div class="tab-pane fade" id="adminComplaintsTab">
+            <div id="adminComplaintsContainer"></div>
           </div>
         </div>
       </main>
@@ -247,6 +256,7 @@
   <script src="/js/api.js"></script>
   <script src="/js/ui.js"></script>
   <script src="/js/layout.js"></script>
+  <script src="/js/complaintsPanel.js"></script>
   <script src="/js/adminDashboard.js"></script>
 </body>
 </html>

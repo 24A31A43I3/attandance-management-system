@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
 const { connectDB } = require('../config/db');
 const env = require('../config/env');
 const { ROLES, SECTIONS_CONFIG } = require('../config/constants');
@@ -272,18 +273,59 @@ async function seedDefaultUsers() {
   }
 }
 
+async function seedStudentUsers() {
+  const defaultStudentPassword = process.env.SEED_STUDENT_PASSWORD || 'pec@123';
+  const hashedPassword = await bcrypt.hash(defaultStudentPassword, 12);
+
+  const [students, existingUsers] = await Promise.all([
+    Student.find({ isActive: true }).lean(),
+    User.find({}, 'username email').lean(),
+  ]);
+
+  const existingUsernames = new Set(existingUsers.map((u) => String(u.username).toLowerCase()));
+  const existingEmails = new Set(existingUsers.map((u) => String(u.email).toLowerCase()));
+
+  const toInsert = [];
+  for (const stu of students) {
+    const username = String(stu.rollNumber).trim().toLowerCase();
+    const email = (stu.email || `${username}@pragati.ac.in`).toLowerCase();
+    if (existingUsernames.has(username) || existingEmails.has(email)) {
+      continue;
+    }
+    toInsert.push({
+      name: stu.name || stu.rollNumber,
+      username,
+      email,
+      password: hashedPassword,
+      role: ROLES.STUDENT,
+      assignedSection: stu.sectionCode,
+      isActive: true,
+    });
+    existingUsernames.add(username);
+    existingEmails.add(email);
+  }
+
+  if (toInsert.length > 0) {
+    await User.insertMany(toInsert, { ordered: false });
+  }
+  return toInsert.length;
+}
+
 async function seedDatabase({ includeStudents = true, includeUsers = true } = {}) {
   const sections = await seedSections();
   let studentsInserted = 0;
+  let studentUsersInserted = 0;
   if (includeStudents) {
     studentsInserted = await seedStudents(sections);
   }
   if (includeUsers) {
     await seedDefaultUsers();
+    studentUsersInserted = await seedStudentUsers();
   }
   return {
     sectionsCount: sections.length,
     studentsInserted,
+    studentUsersInserted,
   };
 }
 

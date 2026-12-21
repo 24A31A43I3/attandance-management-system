@@ -55,6 +55,8 @@ function getRoleDashboardPath(role) {
       return '/teacher.html';
     case 'HOD':
       return '/hod.html';
+    case 'STUDENT':
+      return '/student.html';
     default:
       return '/index.html';
   }

@@ -32,6 +32,18 @@ const listStudentsValidator = [
     .toUpperCase()
     .isIn(Object.values(YEARS))
     .withMessage('Invalid year filter'),
+  query('residenceType')
+    .optional()
+    .trim()
+    .toUpperCase()
+    .isIn(['UNASSIGNED', 'BUS', 'COLLEGE_HOSTEL', 'NON_COLLEGE_HOSTEL', 'DAY_SCHOLAR', 'HOSTLERS'])
+    .withMessage('Invalid residenceType filter'),
+  query('feeCategory')
+    .optional()
+    .trim()
+    .toUpperCase()
+    .isIn(['UNASSIGNED', 'PMS', 'NON-PMS', 'NPMS', 'MANAGEMENT'])
+    .withMessage('Invalid feeCategory filter'),
 ];
 
 module.exports = {

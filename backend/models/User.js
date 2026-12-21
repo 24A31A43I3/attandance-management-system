@@ -32,7 +32,7 @@ const userSchema = new mongoose.Schema(
     password: {
       type: String,
       required: [true, 'Password is required'],
-      minlength: [8, 'Password must be at least 8 characters'],
+      minlength: [7, 'Password must be at least 7 characters'],
       select: false,
     },
     role: {
@@ -50,6 +50,9 @@ const userSchema = new mongoose.Schema(
         validator: function (val) {
           if (this.role === ROLES.CR || this.role === ROLES.GR) {
             return SECTION_CODES.includes(val);
+          }
+          if (this.role === ROLES.STUDENT) {
+            return !val || SECTION_CODES.includes(val);
           }
           return val === null || val === undefined || val === '';
         },
@@ -76,7 +79,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.pre('validate', function (next) {
-  if (this.role !== ROLES.CR && this.role !== ROLES.GR) {
+  if (this.role !== ROLES.CR && this.role !== ROLES.GR && this.role !== ROLES.STUDENT) {
     this.assignedSection = null;
   }
   next();

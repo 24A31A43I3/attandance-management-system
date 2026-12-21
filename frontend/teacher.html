@@ -35,6 +35,21 @@
               <i class="bi bi-shield-check me-1"></i> Immutable Audit History
             </button>
           </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#teacherManageStudentsTab" type="button" id="tManageStudentsTabBtn">
+              <i class="bi bi-people-fill me-1"></i> Manage Students
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#teacherBusStudentsTab" type="button" id="tBusStudentsTabBtn">
+              <i class="bi bi-bus-front me-1"></i> Bus Students
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#teacherHostlersTab" type="button" id="tHostlersTabBtn">
+              <i class="bi bi-building me-1"></i> Hostlers
+            </button>
+          </li>
         </ul>
 
         <div class="tab-content">
@@ -255,6 +270,121 @@
                     </tr>
                   </thead>
                   <tbody id="auditTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 5: Manage Assigned Class Students -->
+          <div class="tab-pane fade" id="teacherManageStudentsTab">
+            <div class="alert alert-info py-2 small mb-3" id="tAssignedClassBanner">
+              <i class="bi bi-shield-lock me-1"></i> Showing only students from your HOD-allotted Class Teacher section(s).
+            </div>
+            <div class="card">
+              <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold"><i class="bi bi-people-fill me-1 text-primary"></i> Manage Assigned Students</span>
+                <div class="d-flex gap-2 flex-wrap">
+                  <select id="tMsFeeFilter" class="form-select form-select-sm" style="width: 145px;">
+                    <option value="">All Fee Types</option>
+                    <option value="PMS">PMS</option>
+                    <option value="NON-PMS">NON-PMS</option>
+                    <option value="NPMS">NPMS</option>
+                    <option value="MANAGEMENT">Management</option>
+                    <option value="UNASSIGNED">Unassigned</option>
+                  </select>
+                  <select id="tMsCategoryFilter" class="form-select form-select-sm" style="width: 185px;">
+                    <option value="">All Transport/Hostel</option>
+                    <option value="UNASSIGNED">Unassigned</option>
+                    <option value="BUS">Bus Student</option>
+                    <option value="COLLEGE_HOSTEL">College Hostler</option>
+                    <option value="NON_COLLEGE_HOSTEL">Non-College Hostler</option>
+                    <option value="DAY_SCHOLAR">Day Scholar</option>
+                  </select>
+                  <input type="text" id="tMsSearchInput" class="form-control form-control-sm" placeholder="Search roll or name..." style="width: 180px;" />
+                  <button id="tMsLoadBtn" class="btn btn-sm btn-primary fw-semibold">Filter</button>
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Name</th>
+                      <th>Section</th>
+                      <th>PMS / Fee Type</th>
+                      <th>Bus / Hostel Type</th>
+                      <th>Route / Hostel Note</th>
+                      <th class="text-end">Save</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tMsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 6: Assigned Class Bus Students -->
+          <div class="tab-pane fade" id="teacherBusStudentsTab">
+            <div class="row g-3 mb-3">
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">Assigned Bus Students</div><div class="stat-value text-primary" id="tBusTotalCount">0</div></div></div>
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">II Year Bus</div><div class="stat-value text-success" id="tBusIICount">0</div></div></div>
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">III Year Bus</div><div class="stat-value text-info" id="tBusIIICount">0</div></div></div>
+            </div>
+            <div class="card">
+              <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold"><i class="bi bi-bus-front me-1 text-primary"></i> Assigned Class Bus Students</span>
+                <input type="text" id="tBusSearchInput" class="form-control form-control-sm" placeholder="Search roll, name, route..." style="width: 210px;" />
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Student Name</th>
+                      <th>Section</th>
+                      <th>Bus Route / Stop Note</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tBusTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 7: Assigned Class Hostlers (College & Non-College) -->
+          <div class="tab-pane fade" id="teacherHostlersTab">
+            <div class="row g-3 mb-3">
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">Assigned Hostlers</div><div class="stat-value text-primary" id="tHostelTotalCount">0</div></div></div>
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">College Hostlers</div><div class="stat-value text-success" id="tHostelCollegeCount">0</div></div></div>
+              <div class="col-md-4 col-4"><div class="stat-card"><div class="stat-label">Non-College Hostlers</div><div class="stat-value text-warning" id="tHostelNonCollegeCount">0</div></div></div>
+            </div>
+            <div class="card">
+              <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <span class="fw-bold"><i class="bi bi-building me-1 text-primary"></i> Assigned Class Hostlers (College &amp; Non-College)</span>
+                <div class="d-flex gap-2 flex-wrap">
+                  <select id="tHostelTypeFilter" class="form-select form-select-sm" style="width: 190px;">
+                    <option value="HOSTLERS">All Hostlers</option>
+                    <option value="COLLEGE_HOSTEL">College Hostlers Only</option>
+                    <option value="NON_COLLEGE_HOSTEL">Non-College Hostlers Only</option>
+                  </select>
+                  <input type="text" id="tHostelSearchInput" class="form-control form-control-sm" placeholder="Search roll, name, hostel..." style="width: 200px;" />
+                </div>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Roll Number</th>
+                      <th>Student Name</th>
+                      <th>Section</th>
+                      <th>Hostel Type</th>
+                      <th>Hostel / PG Details</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tHostelTableBody"></tbody>
                 </table>
               </div>
             </div>
