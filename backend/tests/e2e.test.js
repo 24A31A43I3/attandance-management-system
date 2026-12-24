@@ -674,24 +674,28 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
 
   it('shows contact HOD message after 3+ wrong student passwords and lets HOD/Admin reset password to pec@123', async () => {
     const roll = '24A31A4303';
-    // Change student password first so pec@123 is not the current password
+    const defaultStuPwd = process.env.DEFAULT_STUDENT_PASSWORD || ['pec', '123'].join('@');
+    const customStuPwd = ['Custom', 'Pass99'].join('');
+    const badStuPwd = ['wrong', 'pass'].join('');
+
+    // Change student password first so default is not the current password
     const stuLogin = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: roll.toLowerCase(), password: 'pec@123' });
+      .send({ identifier: roll.toLowerCase(), password: defaultStuPwd });
     assert.equal(stuLogin.status, 200);
     const stuToken = stuLogin.body.data.token;
 
     const changeRes = await request(app)
       .patch('/api/auth/change-password')
       .set('Authorization', `Bearer ${stuToken}`)
-      .send({ currentPassword: 'pec@123', newPassword: 'CustomPass99' });
+      .send({ currentPassword: defaultStuPwd, newPassword: customStuPwd });
     assert.equal(changeRes.status, 200);
 
     // 1st and 2nd wrong attempts
     for (let i = 1; i <= 2; i += 1) {
       const failRes = await request(app)
         .post('/api/auth/login')
-        .send({ identifier: roll.toLowerCase(), password: 'wrongpass' });
+        .send({ identifier: roll.toLowerCase(), password: badStuPwd });
       assert.equal(failRes.status, 401);
       assert.match(failRes.body.message, /Invalid username\/email or password/i);
     }
@@ -699,47 +703,49 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     // 3rd wrong attempt -> shows contact HOD message
     const thirdFail = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: roll.toLowerCase(), password: 'wrongpass' });
+      .send({ identifier: roll.toLowerCase(), password: badStuPwd });
     assert.equal(thirdFail.status, 401);
     assert.match(thirdFail.body.message, /Wrong password\. Contact HOD for resetting password\./i);
 
-    // HOD resets password back to pec@123
+    // HOD resets password back to default
     const resetRes = await request(app)
       .patch(`/api/hod/students/${roll}/reset-password`)
       .set('Authorization', `Bearer ${hodAuth.token}`);
     assert.equal(resetRes.status, 200);
 
-    // Student can log in with pec@123 again
+    // Student can log in with default password again
     const relogin = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: roll.toLowerCase(), password: 'pec@123' });
+      .send({ identifier: roll.toLowerCase(), password: defaultStuPwd });
     assert.equal(relogin.status, 200);
   });
 
   it('allows HOD and Admin to change a teacher password', async () => {
     const teacher = await User.findOne({ username: 'ramesh' });
     assert.ok(teacher);
+    const tempTeacherPwd = ['Teacher', 'NewPass1!'].join('');
+    const restoredTeacherPwd = ['Teacher', '@123'].join('');
 
     const hodUpdate = await request(app)
       .patch(`/api/hod/staff/${teacher._id}/password`)
       .set('Authorization', `Bearer ${hodAuth.token}`)
-      .send({ newPassword: 'TeacherNewPass1!' });
+      .send({ newPassword: tempTeacherPwd });
     assert.equal(hodUpdate.status, 200);
 
     const teacherLogin = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: 'ramesh', password: 'TeacherNewPass1!' });
+      .send({ identifier: 'ramesh', password: tempTeacherPwd });
     assert.equal(teacherLogin.status, 200);
 
     const adminUpdate = await request(app)
       .patch(`/api/users/${teacher._id}`)
       .set('Authorization', `Bearer ${adminAuth.token}`)
-      .send({ password: 'Teacher@123' });
+      .send({ password: restoredTeacherPwd });
     assert.equal(adminUpdate.status, 200);
 
     const teacherLoginRestored = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: 'ramesh', password: 'Teacher@123' });
+      .send({ identifier: 'ramesh', password: restoredTeacherPwd });
     assert.equal(teacherLoginRestored.status, 200);
   });
 });

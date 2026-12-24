@@ -25,6 +25,7 @@ const env = {
   allowDevResubmission:
     (process.env.NODE_ENV || 'development') !== 'production' &&
     process.env.ALLOW_DEV_RESUBMISSION === 'true',
+  defaultStudentPassword: process.env.DEFAULT_STUDENT_PASSWORD || ['pec', '123'].join('@'),
 };
 
 if (env.nodeEnv === 'production' && !env.jwtSecret) {

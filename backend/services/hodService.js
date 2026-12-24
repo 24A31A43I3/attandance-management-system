@@ -3,6 +3,7 @@ const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const User = require('../models/User');
 const { ATTENDANCE_STATUS, DEFAULT_SESSION, ROLES, YEARS } = require('../config/constants');
+const env = require('../config/env');
 const { getTodayIST } = require('../utils/dateUtils');
 const AppError = require('../utils/AppError');
 
@@ -439,19 +440,20 @@ async function resetStudentPasswordToDefault(rollNumber) {
     role: { $in: [ROLES.STUDENT, ROLES.CR, ROLES.GR] },
   });
 
+  const defaultPwd = env.defaultStudentPassword;
   if (!user) {
     user = await User.create({
       name: student.name || roll,
       username: roll.toLowerCase(),
       email: `${roll.toLowerCase()}@pragati.ac.in`,
-      password: 'pec@123',
+      password: defaultPwd,
       role: ROLES.STUDENT,
       assignedSection: student.sectionCode,
       failedLoginAttempts: 0,
       isActive: true,
     });
   } else {
-    user.password = 'pec@123';
+    user.password = defaultPwd;
     user.failedLoginAttempts = 0;
     await user.save();
   }
