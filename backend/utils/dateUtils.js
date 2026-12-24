@@ -46,8 +46,46 @@ function formatISTTimestamp(date = new Date()) {
   }).format(new Date(date));
 }
 
+function isFutureDateIST(dateStr) {
+  return Boolean(dateStr && dateStr > getTodayIST());
+}
+
+function isSundayIST(dateStr) {
+  if (!isValidDateString(dateStr)) return false;
+  const [year, month, day] = dateStr.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day)).getUTCDay() === 0;
+}
+
+function getISTHourMinute(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: IST_TIMEZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value || 0);
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value || 0);
+  return { hour, minute, totalMinutes: hour * 60 + minute };
+}
+
+/**
+ * Attendance submission/editing for Teachers and CR/GR is allowed only between 9:00 AM and 4:00 PM IST.
+ */
+function isWithinTeacherAttendanceWindow(date = new Date()) {
+  if (process.env.NODE_ENV === 'test' && process.env.TEST_IST_HOUR !== undefined) {
+    const testHour = Number(process.env.TEST_IST_HOUR);
+    return testHour >= 9 && testHour < 16;
+  }
+  const { totalMinutes } = getISTHourMinute(date);
+  return totalMinutes >= 9 * 60 && totalMinutes <= 16 * 60;
+}
+
 module.exports = {
   getTodayIST,
   isValidDateString,
   formatISTTimestamp,
+  isFutureDateIST,
+  isSundayIST,
+  getISTHourMinute,
+  isWithinTeacherAttendanceWindow,
 };

@@ -17,7 +17,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function initSections() {
     const res = await apiRequest('/sections');
     state.sections = res.data.sections;
-    document.getElementById('teacherDateInput').value = res.data.todayIST;
+    const dateInputEl = document.getElementById('teacherDateInput');
+    dateInputEl.value = res.data.todayIST;
+    dateInputEl.max = res.data.todayIST;
 
     const auditSelect = document.getElementById('auditSectionFilter');
     const sumSelect = document.getElementById('sumSectionSelect');
@@ -55,12 +57,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     select.innerHTML = filtered
       .map((s) => `<option value="${s.code}">${s.code} (${s.year} Year)</option>`)
       .join('');
+    const labelEl = document.getElementById('teacherAllocatedClassLabel');
+    if (labelEl) {
+      labelEl.textContent =
+        state.sections.length > 0
+          ? state.sections.map((s) => `${s.code} (${s.year} Year)`).join(', ')
+          : 'Not Allotted';
+    }
   }
 
   async function loadSectionAttendance() {
     const sectionCode = document.getElementById('teacherSectionSelect').value;
     const date = document.getElementById('teacherDateInput').value;
-    if (!sectionCode) return;
+    if (!sectionCode) {
+      document.getElementById('tTableTitle').textContent = 'No Class Section Allotted';
+      document.getElementById('teacherRosterBody').innerHTML =
+        '<tr><td colspan="6" class="text-center py-4 text-muted">You have no allotted Class Teacher section yet. Ask HOD to allot a section.</td></tr>';
+      document.getElementById('teacherSubmitControls')?.classList.add('d-none');
+      document.getElementById('teacherBulkEntryCard')?.classList.add('d-none');
+      return;
+    }
 
     try {
       setLoading(true);
@@ -83,6 +99,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const present = state.draftRecords.filter((r) => r.status === 'PRESENT').length;
     const absent = state.draftRecords.filter((r) => r.status === 'ABSENT').length;
+    const notMarked = state.draftRecords.filter((r) => r.status === 'NOT_MARKED').length;
 
     document.getElementById('tTotal').textContent = state.draftRecords.length;
     document.getElementById('tPresent').textContent = present;
@@ -90,25 +107,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('tTableTitle').textContent = `${data.section.code} Attendance (${data.date})`;
 
     const submitControls = document.getElementById('teacherSubmitControls');
+    const bulkCard = document.getElementById('teacherBulkEntryCard');
+    const submitBtn = document.getElementById('tSubmitBtn');
 
     if (data.isFinalized) {
       document.getElementById('tStatusLabel').innerHTML = data.isReadOnly
         ? '<span class="badge text-bg-success">Finalized</span> <span class="badge text-bg-secondary">Read Only</span>'
         : '<span class="badge text-bg-success">Finalized</span>';
-      document.getElementById('tSubMeta').textContent = data.isReadOnly
-        ? `Class Teacher: ${data.section.classTeacherName || 'Not Allotted'}`
-        : data.submissionMeta
-          ? `By ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`
-          : '';
+      document.getElementById('tSubMeta').textContent = data.isHoliday
+        ? `Holiday: ${data.holidayReason}`
+        : data.isFutureDate
+          ? 'Future date attendance is not allowed'
+          : !data.withinTeacherWindow
+            ? 'Edit locked outside 9:00 AM – 4:00 PM IST'
+            : data.isReadOnly
+              ? `Class Teacher: ${data.section.classTeacherName || 'Not Allotted'}`
+              : data.submissionMeta
+                ? `By ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`
+                : '';
       submitControls.classList.add('d-none');
+      bulkCard?.classList.add('d-none');
     } else {
       document.getElementById('tStatusLabel').innerHTML = data.isReadOnly
         ? '<span class="badge text-bg-warning">Not Submitted</span> <span class="badge text-bg-secondary">Read Only</span>'
         : '<span class="badge text-bg-warning">Not Submitted</span>';
-      document.getElementById('tSubMeta').textContent = data.isReadOnly
-        ? `Only allotted Class Teacher (${data.section.classTeacherName || 'None'}) can submit`
-        : 'Allotted Class Teacher can submit complete attendance';
+      document.getElementById('tSubMeta').textContent = data.isHoliday
+        ? `Holiday: ${data.holidayReason}`
+        : data.isFutureDate
+          ? 'Future date attendance is not allowed'
+          : !data.withinTeacherWindow
+            ? 'Add/Edit locked outside 9:00 AM – 4:00 PM IST'
+            : data.isReadOnly
+              ? `Only allotted Class Teacher (${data.section.classTeacherName || 'None'}) can submit`
+              : `${notMarked} Not Marked • Allotted Class Teacher can submit`;
       submitControls.classList.toggle('d-none', Boolean(data.isReadOnly));
+      bulkCard?.classList.toggle('d-none', Boolean(data.isReadOnly));
+      if (submitBtn) submitBtn.disabled = notMarked > 0 || state.draftRecords.length === 0;
     }
 
     const rosterQuery = (document.getElementById('tRosterSearch')?.value || '').trim().toLowerCase();
@@ -197,11 +231,79 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  document.getElementById('tMarkAllPresentBtn').addEventListener('click', () => {
+  document.getElementById('tPreviewBtn')?.addEventListener('click', async () => {
+    if (!state.currentData || state.currentData.isFinalized || state.currentData.isReadOnly) return;
+    const suffixInput = document.getElementById('tSuffixTextarea').value;
+    const selectedStatus = document.querySelector('input[name="tBulkStatus"]:checked')?.value || 'PRESENT';
+    const errorBox = document.getElementById('tPreviewErrorBox');
+    const previewBox = document.getElementById('tGeneratedPreviewBox');
+
+    errorBox.classList.add('d-none');
+    previewBox.classList.add('d-none');
+
+    if (!suffixInput.trim()) {
+      errorBox.textContent = 'Please enter at least one 2-character suffix (e.g., D3, D5) or le-01 for lateral entry.';
+      errorBox.classList.remove('d-none');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const res = await apiRequest('/attendance/preview', {
+        method: 'POST',
+        body: {
+          sectionCode: state.currentData.section.code,
+          suffixInput,
+          selectedStatus,
+        },
+      });
+      const rolls = res.data.generatedRollNumbers || [];
+      document.getElementById('tGeneratedCount').textContent = rolls.length;
+      document.getElementById('tGeneratedChips').innerHTML = rolls
+        .map((r) => `<span class="roll-chip">${escapeHtml(r)}</span>`)
+        .join('');
+      previewBox.classList.remove('d-none');
+
+      const rollSet = new Set(rolls);
+      state.draftRecords.forEach((rec) => {
+        if (rollSet.has(rec.rollNumber)) rec.status = selectedStatus;
+      });
+      renderSectionTable();
+      showToast(`Applied ${selectedStatus} to ${rolls.length} roll numbers. Review remaining students below.`, 'success');
+    } catch (err) {
+      errorBox.textContent = err.message || 'Invalid suffix input.';
+      errorBox.classList.remove('d-none');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  function markRemainingTeacher(targetStatus) {
+    let updated = 0;
     state.draftRecords.forEach((r) => {
-      r.status = 'PRESENT';
+      if (r.status === 'NOT_MARKED') {
+        r.status = targetStatus;
+        updated += 1;
+      }
     });
     renderSectionTable();
+    showToast(
+      updated > 0 ? `Marked ${updated} remaining students as ${targetStatus}.` : 'No Not Marked students remaining.',
+      updated > 0 ? 'info' : 'warning'
+    );
+  }
+
+  document.getElementById('tMarkRemainingPresentBtn')?.addEventListener('click', () => markRemainingTeacher('PRESENT'));
+  document.getElementById('tMarkRemainingAbsentBtn')?.addEventListener('click', () => markRemainingTeacher('ABSENT'));
+  document.getElementById('tClearMarksBtn')?.addEventListener('click', () => {
+    state.draftRecords.forEach((r) => {
+      r.status = 'NOT_MARKED';
+    });
+    document.getElementById('tSuffixTextarea').value = '';
+    document.getElementById('tPreviewErrorBox')?.classList.add('d-none');
+    document.getElementById('tGeneratedPreviewBox')?.classList.add('d-none');
+    renderSectionTable();
+    showToast('Cleared all marks. All students reset to Not Marked.', 'info');
   });
 
   document.getElementById('tSubmitBtn').addEventListener('click', async () => {
@@ -545,7 +647,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!sidebar) return;
     sidebar.querySelectorAll('.nav-link').forEach((link) => {
       const href = link.getAttribute('href') || '';
-      link.classList.toggle('active', Boolean(targetHash && href.endsWith(targetHash)));
+      const isMatch = targetHash ? href.endsWith(targetHash) : href === '/teacher.html';
+      link.classList.toggle('active', isMatch);
     });
   }
 
@@ -570,8 +673,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   function handleTeacherHashNavigation() {
     const hash = window.location.hash;
     if (!hash) {
-      const sec = document.getElementById('teacherSectionSelect').value || 'III-A';
-      syncTeacherSidebarActive(`#${sec}`);
+      const tabBtn = document.querySelector('button[data-bs-target="#sectionTab"]');
+      if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();
+      syncTeacherSidebarActive('');
       return;
     }
 

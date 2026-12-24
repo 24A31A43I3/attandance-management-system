@@ -10,6 +10,7 @@ async function previewSuffixes(req, res, next) {
         : req.body.sectionCode;
 
     const preview = await attendanceService.previewSuffixes({
+      user: req.user,
       sectionCode,
       suffixInput: req.body.suffixInput,
       selectedStatus: req.body.selectedStatus,
@@ -74,6 +75,27 @@ async function correctAttendance(req, res, next) {
     res.status(200).json({
       success: true,
       message: `Attendance corrected for ${result.attendance.rollNumber}`,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function crGrOneTimeEdit(req, res, next) {
+  try {
+    const sectionCode = req.user.assignedSection;
+    const result = await attendanceService.crGrOneTimeEditAttendance({
+      user: req.user,
+      sectionCode,
+      date: req.body.date,
+      session: req.body.session,
+      records: req.body.records,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `One-time edit saved for ${result.sectionCode} (${result.updatedCount} change(s)). Attendance is now locked.`,
       data: result,
     });
   } catch (err) {
@@ -166,6 +188,7 @@ module.exports = {
   submitAttendance,
   getSectionAttendance,
   correctAttendance,
+  crGrOneTimeEdit,
   getStudentHistory,
   getAuditLogs,
   getSectionCumulativeSummary,

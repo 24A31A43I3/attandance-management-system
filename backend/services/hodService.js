@@ -423,6 +423,63 @@ async function allotSectionClassTeacher({ sectionCode, teacherId }) {
   return section;
 }
 
+async function resetStudentPasswordToDefault(rollNumber) {
+  const roll = String(rollNumber || '').trim().toUpperCase();
+  if (!roll) {
+    throw new AppError('Student roll number is required.', 400);
+  }
+
+  const student = await Student.findOne({ rollNumber: roll }).lean();
+  if (!student) {
+    throw new AppError(`Student ${roll} not found.`, 404);
+  }
+
+  let user = await User.findOne({
+    username: roll.toLowerCase(),
+    role: { $in: [ROLES.STUDENT, ROLES.CR, ROLES.GR] },
+  });
+
+  if (!user) {
+    user = await User.create({
+      name: student.name || roll,
+      username: roll.toLowerCase(),
+      email: `${roll.toLowerCase()}@pragati.ac.in`,
+      password: 'pec@123',
+      role: ROLES.STUDENT,
+      assignedSection: student.sectionCode,
+      failedLoginAttempts: 0,
+      isActive: true,
+    });
+  } else {
+    user.password = 'pec@123';
+    user.failedLoginAttempts = 0;
+    await user.save();
+  }
+
+  return {
+    rollNumber: student.rollNumber,
+    name: student.name || student.rollNumber,
+    sectionCode: student.sectionCode,
+  };
+}
+
+async function updateStaffPassword(userId, newPassword) {
+  if (!newPassword || String(newPassword).length < 8) {
+    throw new AppError('New password must be at least 8 characters.', 400);
+  }
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new AppError('Staff account not found.', 404);
+  }
+  if (![ROLES.TEACHER, ROLES.CR, ROLES.GR].includes(user.role)) {
+    throw new AppError('Only Teacher, CR, or GR passwords can be updated here.', 403);
+  }
+  user.password = String(newPassword);
+  user.failedLoginAttempts = 0;
+  await user.save();
+  return user.toSafeJSON();
+}
+
 module.exports = {
   getDepartmentOverview,
   getSectionAbsentees,
@@ -433,4 +490,6 @@ module.exports = {
   assignRepByRollNumber,
   toggleStaffStatus,
   allotSectionClassTeacher,
+  resetStudentPasswordToDefault,
+  updateStaffPassword,
 };

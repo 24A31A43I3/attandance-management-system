@@ -33,6 +33,12 @@ async function loginUser(identifier, password) {
 
   const isMatch = await user.comparePassword(password);
   if (!isMatch) {
+    user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
+    await user.save({ validateBeforeSave: false });
+
+    if (user.role === ROLES.STUDENT && user.failedLoginAttempts >= 3) {
+      throw new AppError('Wrong password. Contact HOD for resetting password.', 401);
+    }
     throw new AppError('Invalid username/email or password.', 401);
   }
 
@@ -45,6 +51,7 @@ async function loginUser(identifier, password) {
     }
   }
 
+  user.failedLoginAttempts = 0;
   user.lastLoginAt = new Date();
   await user.save({ validateBeforeSave: false });
 
@@ -67,6 +74,7 @@ async function changeUserPassword(userId, currentPassword, newPassword) {
   }
 
   user.password = newPassword;
+  user.failedLoginAttempts = 0;
   await user.save();
 
   const token = signToken(user);

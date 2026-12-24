@@ -44,10 +44,19 @@ router.get(
 
 router.patch(
   '/:attendanceId/correct',
-  authorizeRoles(ROLES.TEACHER),
+  authorizeRoles(ROLES.TEACHER, ROLES.HOD),
   correctAttendanceValidator,
   validateRequest,
   attendanceController.correctAttendance
+);
+
+router.patch(
+  '/cr-gr-edit',
+  authorizeRoles(ROLES.CR, ROLES.GR),
+  enforceSectionScope('sectionCode'),
+  submitAttendanceValidator,
+  validateRequest,
+  attendanceController.crGrOneTimeEdit
 );
 
 router.get(

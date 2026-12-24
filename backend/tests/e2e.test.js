@@ -1,4 +1,7 @@
 process.env.ALLOW_DEV_RESUBMISSION = 'false';
+process.env.NODE_ENV = 'test';
+process.env.TEST_IST_HOUR = '10';
+process.env.LOGIN_RATE_LIMIT_MAX = '100';
 
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -261,33 +264,36 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     assert.equal(dupSubmitRes.status, 409);
   });
 
-  it('enforces Class Teacher edit isolation: Seshu Mam can edit III-A while Ramesh Sir can view all 72 records read-only & gets 403 on edits', async () => {
+  it('enforces strict Class Teacher isolation: Seshu Mam only sees/edits III-A and Ramesh Sir gets 403 on III-A data', async () => {
     const targetRecord = await Attendance.findOne({ rollNumber: '24A31A4340', date: todayIST });
     assert.ok(targetRecord);
 
-    // Non-allotted teacher (Ramesh Sir) viewing III-A can view all 72 individual records in read-only mode
+    // Seshu Mam's /api/sections returns ONLY III-A
+    const seshuSections = await request(app)
+      .get('/api/sections')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(seshuSections.status, 200);
+    assert.deepEqual(
+      seshuSections.body.data.sections.map((s) => s.code),
+      ['III-A']
+    );
+
+    // Non-allotted teacher (Ramesh Sir) gets 403 on III-A attendance, summary, student history, and edits
     const rameshView3A = await request(app)
       .get(`/api/attendance/section?sectionCode=III-A&date=${todayIST}`)
       .set('Authorization', `Bearer ${rameshAuth.token}`);
-    assert.equal(rameshView3A.status, 200);
-    assert.equal(rameshView3A.body.data.isReadOnly, true);
-    assert.equal(rameshView3A.body.data.canEdit, false);
-    assert.equal(rameshView3A.body.data.counts.present, 63);
-    assert.equal(rameshView3A.body.data.counts.absent, 9);
-    assert.equal(rameshView3A.body.data.records.length, 72);
+    assert.equal(rameshView3A.status, 403);
 
-    // Non-allotted teacher (Ramesh Sir) can view section summary and student history read-only
     const rameshSummary = await request(app)
       .get('/api/attendance/section-summary?sectionCode=III-A')
       .set('Authorization', `Bearer ${rameshAuth.token}`);
-    assert.equal(rameshSummary.status, 200);
+    assert.equal(rameshSummary.status, 403);
 
     const rameshStuHist = await request(app)
       .get('/api/attendance/student/24A31A4340')
       .set('Authorization', `Bearer ${rameshAuth.token}`);
-    assert.equal(rameshStuHist.status, 200);
+    assert.equal(rameshStuHist.status, 403);
 
-    // Non-allotted teacher (Ramesh Sir) is blocked (403) from correcting III-A attendance
     const rameshCorrect = await request(app)
       .patch(`/api/attendance/${targetRecord._id}/correct`)
       .set('Authorization', `Bearer ${rameshAuth.token}`)
@@ -491,5 +497,249 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .get('/api/students/export/excel?assignedOnly=true&residenceType=HOSTLERS')
       .set('Authorization', `Bearer ${seshuAuth.token}`);
     assert.equal(teacherHostlerXlsx.status, 200);
+  });
+
+  it('blocks future-date attendance for CR/GR & Teacher, enforces 9 AM - 4 PM IST window, and allows editing old attendance', async () => {
+    const students3A = await Student.find({ sectionCode: 'III-A' }).sort({ rollNumber: 1 }).lean();
+    const fullRecords = students3A.map((s) => ({ rollNumber: s.rollNumber, status: 'PRESENT' }));
+
+    // 1. Future date blocked for both CR and Teacher (400)
+    const freshCrAuth = await loginAs('24a31a4301', 'NewPass@2026');
+    const crFuture = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${freshCrAuth.token}`)
+      .send({ sectionCode: 'III-A', date: '2099-12-31', records: fullRecords });
+    assert.equal(crFuture.status, 400);
+
+    const teacherFuture = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ sectionCode: 'III-A', date: '2099-12-31', records: fullRecords });
+    assert.equal(teacherFuture.status, 400);
+
+    // 2. Old (past) attendance submission & editing allowed within 9 AM - 4 PM IST (10 AM)
+    const oldDate = '2025-01-15';
+    const submitOld = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ sectionCode: 'III-A', date: oldDate, records: fullRecords });
+    assert.equal(submitOld.status, 201);
+
+    const oldRec = await Attendance.findOne({ sectionCode: 'III-A', date: oldDate });
+    const editOldInWindow = await request(app)
+      .patch(`/api/attendance/${oldRec._id}/correct`)
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ newStatus: 'ABSENT', reason: 'Old record correction within 9-4 window' });
+    assert.equal(editOldInWindow.status, 200);
+
+    // 3. Outside 9 AM - 4 PM IST (6 PM -> TEST_IST_HOUR=18), Teacher is blocked (403)
+    process.env.TEST_IST_HOUR = '18';
+    try {
+      const viewOutside = await request(app)
+        .get(`/api/attendance/section?sectionCode=III-A&date=${oldDate}`)
+        .set('Authorization', `Bearer ${seshuAuth.token}`);
+      assert.equal(viewOutside.status, 200);
+      assert.equal(viewOutside.body.data.withinTeacherWindow, false);
+      assert.equal(viewOutside.body.data.canEdit, false);
+
+      const submitOutside = await request(app)
+        .post('/api/attendance/submit')
+        .set('Authorization', `Bearer ${seshuAuth.token}`)
+        .send({ sectionCode: 'III-A', date: '2025-01-16', records: fullRecords });
+      assert.equal(submitOutside.status, 403);
+
+      const editOutside = await request(app)
+        .patch(`/api/attendance/${oldRec._id}/correct`)
+        .set('Authorization', `Bearer ${seshuAuth.token}`)
+        .send({ newStatus: 'PRESENT', reason: 'Should fail after 4 PM' });
+      assert.equal(editOutside.status, 403);
+    } finally {
+      process.env.TEST_IST_HOUR = '10';
+    }
+  });
+
+  it('blocks Sunday attendance, lets HOD declare holidays & working days, and excludes holidays from working days in Teacher & Student portals', async () => {
+    const students3A = await Student.find({ sectionCode: 'III-A' }).sort({ rollNumber: 1 }).lean();
+    const fullRecords = students3A.map((s) => ({ rollNumber: s.rollNumber, status: 'PRESENT' }));
+
+    // 2025-01-19 is a Sunday -> blocked by default (400)
+    const sundayDate = '2025-01-19';
+    const sundayRes = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ sectionCode: 'III-A', date: sundayDate, records: fullRecords });
+    assert.equal(sundayRes.status, 400);
+
+    // HOD sets 2025-01-19 (Sunday) as a WORKING_DAY -> now allowed!
+    const setWorkDay = await request(app)
+      .post('/api/hod/holidays')
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({ date: sundayDate, type: 'WORKING_DAY', reason: 'Extra working Sunday' });
+    assert.equal(setWorkDay.status, 200);
+
+    const sundayWorkRes = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .send({ sectionCode: 'III-A', date: sundayDate, records: fullRecords });
+    assert.equal(sundayWorkRes.status, 201);
+
+    // Check Teacher cumulative summary includes 2025-01-15 and 2025-01-19 (plus todayIST = 3 working days)
+    const sumBefore = await request(app)
+      .get('/api/attendance/section-summary?sectionCode=III-A')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(sumBefore.status, 200);
+    const workingDaysBefore = sumBefore.body.data.totalWorkingDays;
+
+    // HOD marks 2025-01-15 as HOLIDAY -> excluded from working days in Teacher & Student portals
+    const markHol = await request(app)
+      .post('/api/hod/holidays')
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({ date: '2025-01-15', type: 'HOLIDAY', reason: 'Pongal Holiday' });
+    assert.equal(markHol.status, 200);
+
+    const sumAfter = await request(app)
+      .get('/api/attendance/section-summary?sectionCode=III-A')
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(sumAfter.status, 200);
+    assert.equal(sumAfter.body.data.totalWorkingDays, workingDaysBefore - 1);
+
+    // Student portal also excludes 2025-01-15 from working days count
+    const stu3aAuth = await loginAs('24a31a4301', 'NewPass@2026');
+    const stuAtt = await request(app)
+      .get('/api/student-portal/my-attendance')
+      .set('Authorization', `Bearer ${stu3aAuth.token}`);
+    assert.equal(stuAtt.status, 200);
+    assert.equal(stuAtt.body.data.summary.totalMarked, workingDaysBefore - 1);
+  });
+
+  it('allows CR/GR one-time post-submission edit and blocks any second edit (403)', async () => {
+    const freshCrAuth = await loginAs('24a31a4301', 'NewPass@2026');
+    const students3A = await Student.find({ sectionCode: 'III-A' }).sort({ rollNumber: 1 }).lean();
+
+    // First, check section status shows canCrGrOneTimeEdit: true
+    const secView1 = await request(app)
+      .get(`/api/attendance/section?sectionCode=III-A&date=${todayIST}`)
+      .set('Authorization', `Bearer ${freshCrAuth.token}`);
+    assert.equal(secView1.status, 200);
+    assert.equal(secView1.body.data.canCrGrOneTimeEdit, true);
+    assert.equal(secView1.body.data.crGrEditUsed, false);
+
+    // Perform 1-time edit (flip first student to ABSENT)
+    const editedRecords = students3A.map((s, idx) => ({
+      rollNumber: s.rollNumber,
+      status: idx === 0 ? 'ABSENT' : 'PRESENT',
+    }));
+    const firstEdit = await request(app)
+      .patch('/api/attendance/cr-gr-edit')
+      .set('Authorization', `Bearer ${freshCrAuth.token}`)
+      .send({ sectionCode: 'III-A', date: todayIST, records: editedRecords });
+    assert.equal(firstEdit.status, 200);
+    assert.equal(firstEdit.body.data.crGrEditUsed, true);
+
+    // Verify canCrGrOneTimeEdit is now false
+    const secView2 = await request(app)
+      .get(`/api/attendance/section?sectionCode=III-A&date=${todayIST}`)
+      .set('Authorization', `Bearer ${freshCrAuth.token}`);
+    assert.equal(secView2.status, 200);
+    assert.equal(secView2.body.data.canCrGrOneTimeEdit, false);
+    assert.equal(secView2.body.data.crGrEditUsed, true);
+
+    // Second edit attempt by CR/GR must be rejected (403)
+    const secondEdit = await request(app)
+      .patch('/api/attendance/cr-gr-edit')
+      .set('Authorization', `Bearer ${freshCrAuth.token}`)
+      .send({ sectionCode: 'III-A', date: todayIST, records: editedRecords });
+    assert.equal(secondEdit.status, 403);
+  });
+
+  it('allows HOD to modify past attendance (e.g., medical certificate) via Roll No History even outside 9 AM - 4 PM IST', async () => {
+    const oldRec = await Attendance.findOne({ sectionCode: 'III-A', date: '2025-01-19' });
+    assert.ok(oldRec);
+
+    process.env.TEST_IST_HOUR = '19';
+    try {
+      const hodCorrect = await request(app)
+        .patch(`/api/attendance/${oldRec._id}/correct`)
+        .set('Authorization', `Bearer ${hodAuth.token}`)
+        .send({
+          newStatus: oldRec.status === 'PRESENT' ? 'ABSENT' : 'PRESENT',
+          reason: 'Medical certificate verified by HOD',
+        });
+      assert.equal(hodCorrect.status, 200);
+      assert.equal(hodCorrect.body.data.attendance.lastModifiedByRole, 'HOD');
+    } finally {
+      process.env.TEST_IST_HOUR = '10';
+    }
+  });
+
+  it('shows contact HOD message after 3+ wrong student passwords and lets HOD/Admin reset password to pec@123', async () => {
+    const roll = '24A31A4303';
+    // Change student password first so pec@123 is not the current password
+    const stuLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: roll.toLowerCase(), password: 'pec@123' });
+    assert.equal(stuLogin.status, 200);
+    const stuToken = stuLogin.body.data.token;
+
+    const changeRes = await request(app)
+      .patch('/api/auth/change-password')
+      .set('Authorization', `Bearer ${stuToken}`)
+      .send({ currentPassword: 'pec@123', newPassword: 'CustomPass99' });
+    assert.equal(changeRes.status, 200);
+
+    // 1st and 2nd wrong attempts
+    for (let i = 1; i <= 2; i += 1) {
+      const failRes = await request(app)
+        .post('/api/auth/login')
+        .send({ identifier: roll.toLowerCase(), password: 'wrongpass' });
+      assert.equal(failRes.status, 401);
+      assert.match(failRes.body.message, /Invalid username\/email or password/i);
+    }
+
+    // 3rd wrong attempt -> shows contact HOD message
+    const thirdFail = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: roll.toLowerCase(), password: 'wrongpass' });
+    assert.equal(thirdFail.status, 401);
+    assert.match(thirdFail.body.message, /Wrong password\. Contact HOD for resetting password\./i);
+
+    // HOD resets password back to pec@123
+    const resetRes = await request(app)
+      .patch(`/api/hod/students/${roll}/reset-password`)
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(resetRes.status, 200);
+
+    // Student can log in with pec@123 again
+    const relogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: roll.toLowerCase(), password: 'pec@123' });
+    assert.equal(relogin.status, 200);
+  });
+
+  it('allows HOD and Admin to change a teacher password', async () => {
+    const teacher = await User.findOne({ username: 'ramesh' });
+    assert.ok(teacher);
+
+    const hodUpdate = await request(app)
+      .patch(`/api/hod/staff/${teacher._id}/password`)
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({ newPassword: 'TeacherNewPass1!' });
+    assert.equal(hodUpdate.status, 200);
+
+    const teacherLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'ramesh', password: 'TeacherNewPass1!' });
+    assert.equal(teacherLogin.status, 200);
+
+    const adminUpdate = await request(app)
+      .patch(`/api/users/${teacher._id}`)
+      .set('Authorization', `Bearer ${adminAuth.token}`)
+      .send({ password: 'Teacher@123' });
+    assert.equal(adminUpdate.status, 200);
+
+    const teacherLoginRestored = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'ramesh', password: 'Teacher@123' });
+    assert.equal(teacherLoginRestored.status, 200);
   });
 });

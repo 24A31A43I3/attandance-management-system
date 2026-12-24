@@ -1,6 +1,7 @@
 const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const Complaint = require('../models/Complaint');
+const { getWorkingDatesSet } = require('./holidayService');
 const AppError = require('../utils/AppError');
 
 async function findStudentForUser(user) {
@@ -28,9 +29,12 @@ async function getMyAttendanceHistory(user) {
     .sort({ date: -1 })
     .lean();
 
-  const totalMarked = records.length;
-  const presentCount = records.filter((r) => r.status === 'PRESENT').length;
-  const absentCount = records.filter((r) => r.status === 'ABSENT').length;
+  const workingDatesSet = await getWorkingDatesSet(records.map((r) => r.date));
+  const workingRecords = records.filter((r) => workingDatesSet.has(r.date));
+
+  const totalMarked = workingRecords.length;
+  const presentCount = workingRecords.filter((r) => r.status === 'PRESENT').length;
+  const absentCount = workingRecords.filter((r) => r.status === 'ABSENT').length;
   const attendancePercentage =
     totalMarked > 0 ? Number(((presentCount / totalMarked) * 100).toFixed(2)) : 0;
 

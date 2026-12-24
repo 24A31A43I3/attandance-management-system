@@ -56,19 +56,9 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
   }
   if (user.role === 'TEACHER') {
     navGroups.push({
-      heading: 'II Year Sections',
+      heading: 'Allocated Class',
       items: [
-        { id: 'teacher-2a', href: '/teacher.html#II-A', icon: 'bi-journal-check', label: 'II-A Attendance' },
-        { id: 'teacher-2b', href: '/teacher.html#II-B', icon: 'bi-journal-check', label: 'II-B Attendance' },
-        { id: 'teacher-2c', href: '/teacher.html#II-C', icon: 'bi-journal-check', label: 'II-C Attendance' },
-      ],
-    });
-    navGroups.push({
-      heading: 'III Year Sections',
-      items: [
-        { id: 'teacher', href: '/teacher.html#III-A', icon: 'bi-journal-check', label: 'III-A Attendance' },
-        { id: 'teacher-3b', href: '/teacher.html#III-B', icon: 'bi-journal-check', label: 'III-B Attendance' },
-        { id: 'teacher-3c', href: '/teacher.html#III-C', icon: 'bi-journal-check', label: 'III-C Attendance' },
+        { id: 'teacher', href: '/teacher.html', icon: 'bi-journal-check', label: 'Class Attendance' },
       ],
     });
     navGroups.push({
@@ -96,22 +86,6 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       ],
     });
     navGroups.push({
-      heading: 'II Year Sections',
-      items: [
-        { id: 'hod-2a', href: '/hod.html#section-II-A', icon: 'bi-people', label: 'II-A Section' },
-        { id: 'hod-2b', href: '/hod.html#section-II-B', icon: 'bi-people', label: 'II-B Section' },
-        { id: 'hod-2c', href: '/hod.html#section-II-C', icon: 'bi-people', label: 'II-C Section' },
-      ],
-    });
-    navGroups.push({
-      heading: 'III Year Sections',
-      items: [
-        { id: 'hod-3a', href: '/hod.html#section-III-A', icon: 'bi-people', label: 'III-A Section' },
-        { id: 'hod-3b', href: '/hod.html#section-III-B', icon: 'bi-people', label: 'III-B Section' },
-        { id: 'hod-3c', href: '/hod.html#section-III-C', icon: 'bi-people', label: 'III-C Section' },
-      ],
-    });
-    navGroups.push({
       heading: 'Reports & Lookup',
       items: [
         { id: 'hod-day', href: '/hod.html#day-records', icon: 'bi-check2-square', label: 'All Present (Day)' },
@@ -127,6 +101,7 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
         { id: 'hod-manage-students', href: '/hod.html#manage-students', icon: 'bi-people-fill', label: 'Manage Students' },
         { id: 'hod-bus-students', href: '/hod.html#bus-students', icon: 'bi-bus-front', label: 'Bus Students' },
         { id: 'hod-hostlers', href: '/hod.html#hostlers', icon: 'bi-building', label: 'Hostlers' },
+        { id: 'hod-holidays', href: '/hod.html#holidays', icon: 'bi-calendar-x', label: 'Holidays & Working Days' },
         { id: 'hod-complaints', href: '/hod.html#complaints', icon: 'bi-chat-left-text', label: 'Student Complaints' },
       ],
     });

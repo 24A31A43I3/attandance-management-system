@@ -18,7 +18,7 @@ router.use(protect);
 router.get('/overview', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.getOverview);
 router.get(
   '/sections/:sectionCode/absentees',
-  authorizeRoles(ROLES.HOD, ROLES.TEACHER, ROLES.ADMIN),
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
   hodController.getSectionAbsentees
 );
 router.get('/daily-report', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.getDailyReport);
@@ -50,11 +50,26 @@ router.patch(
   hodController.toggleStaffStatus
 );
 router.patch(
+  '/staff/:id/password',
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
+  hodController.updateStaffPassword
+);
+router.patch(
   '/sections/:sectionCode/allot-teacher',
   authorizeRoles(ROLES.HOD, ROLES.ADMIN),
   allotTeacherValidator,
   validateRequest,
   hodController.allotClassTeacher
 );
+router.patch(
+  '/students/:rollNumber/reset-password',
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
+  hodController.resetStudentPassword
+);
+
+// Holidays & Working Days Management
+router.get('/holidays', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.listHolidays);
+router.post('/holidays', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.upsertHoliday);
+router.delete('/holidays/:id', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.deleteHoliday);
 
 module.exports = router;

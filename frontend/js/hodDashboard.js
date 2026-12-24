@@ -55,10 +55,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
               </div>
               <div class="small text-muted mb-2">Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` &bull; Class Teacher: <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}</div>
-              <div class="d-flex justify-content-between small">
-                <span class="text-success fw-semibold">Present: ${sec.presentCount}</span>
-                <span class="text-danger fw-semibold">Absent: ${sec.absentCount}</span>
-                <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 my-2">
+                <div class="px-2 py-1 rounded-2 bg-success bg-opacity-10 border border-success border-opacity-25 text-success d-inline-flex align-items-baseline gap-1">
+                  <span class="small fw-semibold">Present:</span>
+                  <span class="fs-5 fw-bold lh-1">${sec.presentCount}</span>
+                </div>
+                <div class="d-flex gap-2 small">
+                  <span class="text-danger fw-semibold">Absent: ${sec.absentCount}</span>
+                  <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
+                </div>
               </div>
               <div class="small text-muted mt-2 border-top pt-2">
                 ${
@@ -238,12 +243,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
       `;
 
-      document.getElementById('yearComparisonRow').innerHTML =
-        secondYearSections.map(renderSectionBlock).join('') +
-        renderYearTotalBlock('II Year', secondYearSections) +
-        thirdYearSections.map(renderSectionBlock).join('') +
-        renderYearTotalBlock('III Year', thirdYearSections) +
-        deptTotalHtml;
+      const yearCompEl = document.getElementById('yearComparisonRow');
+      if (yearCompEl) {
+        yearCompEl.innerHTML =
+          secondYearSections.map(renderSectionBlock).join('') +
+          renderYearTotalBlock('II Year', secondYearSections) +
+          thirdYearSections.map(renderSectionBlock).join('') +
+          renderYearTotalBlock('III Year', thirdYearSections) +
+          deptTotalHtml;
+      }
 
       // Section cards (filtered by Year / Section dropdowns; shows all 6 II & III Year sections by default)
       document.getElementById('sectionsGrid').innerHTML = renderSectionCardsHtml(sections);
@@ -446,12 +454,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
               <thead class="table-light">
-                <tr><th>Date</th><th>Session</th><th>Status</th><th>Submitted By</th><th>Correction Info</th></tr>
+                <tr><th>Date</th><th>Session</th><th>Status</th><th>Submitted By</th><th>Correction Info</th><th class="text-end">Modify</th></tr>
               </thead>
               <tbody>
                 ${
                   records.length === 0
-                    ? '<tr><td colspan="5" class="text-center py-4 text-muted">No attendance records found for this roll number yet.</td></tr>'
+                    ? '<tr><td colspan="6" class="text-center py-4 text-muted">No attendance records found for this roll number yet.</td></tr>'
                     : records
                         .map(
                           (r) => `
@@ -460,7 +468,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                     <td>${escapeHtml(r.session)}</td>
                     <td>${renderStatusBadge(r.status)}</td>
                     <td>${escapeHtml(r.submittedByName)} (${escapeHtml(r.submittedByRole)})</td>
-                    <td>${r.isModifiedByTeacher ? `<span class="text-info-emphasis">Modified: ${escapeHtml(r.correctionReason)}</span>` : '-'}</td>
+                    <td>${r.correctionReason ? `<span class="text-info-emphasis">Modified (${escapeHtml(r.lastModifiedByRole || 'TEACHER')}): ${escapeHtml(r.correctionReason)}</span>` : '-'}</td>
+                    <td class="text-end">
+                      <button type="button" class="btn btn-sm btn-outline-primary hod-modify-att-btn" data-id="${r._id}" data-roll="${escapeHtml(student.rollNumber)}" data-date="${escapeHtml(r.date)}" data-status="${escapeHtml(r.status)}">
+                        <i class="bi bi-pencil-square me-1"></i> Modify
+                      </button>
+                    </td>
                   </tr>
                 `
                         )
@@ -498,6 +511,45 @@ document.addEventListener('DOMContentLoaded', async () => {
     e.preventDefault();
     const roll = document.getElementById('hodRollHistoryInput').value.trim();
     await lookupRollHistory(roll);
+  });
+
+  const hodCorrectionModal = new bootstrap.Modal(document.getElementById('hodCorrectionModal'));
+
+  document.getElementById('hodRollHistoryResult')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.hod-modify-att-btn');
+    if (!btn) return;
+    document.getElementById('hodCorrAttendanceId').value = btn.getAttribute('data-id');
+    document.getElementById('hodCorrRollHidden').value = btn.getAttribute('data-roll');
+    document.getElementById('hodCorrRollLabel').textContent = btn.getAttribute('data-roll');
+    document.getElementById('hodCorrDateLabel').textContent = btn.getAttribute('data-date');
+    const curStatus = btn.getAttribute('data-status');
+    document.getElementById('hodCorrCurrentStatus').innerHTML = renderStatusBadge(curStatus);
+    document.getElementById('hodCorrNewStatus').value = curStatus === 'PRESENT' ? 'ABSENT' : 'PRESENT';
+    document.getElementById('hodCorrReason').value = '';
+    hodCorrectionModal.show();
+  });
+
+  document.getElementById('hodCorrectionForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const attendanceId = document.getElementById('hodCorrAttendanceId').value;
+    const roll = document.getElementById('hodCorrRollHidden').value;
+    const newStatus = document.getElementById('hodCorrNewStatus').value;
+    const reason = document.getElementById('hodCorrReason').value.trim();
+    try {
+      setLoading(true);
+      await apiRequest(`/attendance/${attendanceId}/correct`, {
+        method: 'PATCH',
+        body: { newStatus, reason },
+      });
+      hodCorrectionModal.hide();
+      showToast('Past attendance modified and logged.', 'success');
+      await lookupRollHistory(roll);
+      await loadOverview();
+    } catch (err) {
+      showToast(err.message || 'Failed to modify attendance.', 'danger');
+    } finally {
+      setLoading(false);
+    }
   });
 
   async function loadDailyReport() {
@@ -683,7 +735,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td><span class="badge text-bg-primary">${escapeHtml(u.role)}</span></td>
           <td>${u.assignedSection ? escapeHtml(u.assignedSection) : 'All'}</td>
           <td>${u.isActive ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>'}</td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-warning me-1 change-staff-pwd-btn" data-id="${u._id}" data-name="${escapeHtml(u.name)}" data-role="${escapeHtml(u.role)}" title="Change Password">
+              <i class="bi bi-key"></i> Password
+            </button>
             <button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-staff-btn" data-id="${u._id}" data-active="${u.isActive}">
               ${u.isActive ? 'Deactivate' : 'Activate'}
             </button>
@@ -746,6 +801,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('hodStaffTableBody').addEventListener('click', async (e) => {
+    const pwdBtn = e.target.closest('.change-staff-pwd-btn');
+    if (pwdBtn) {
+      const id = pwdBtn.getAttribute('data-id');
+      const name = pwdBtn.getAttribute('data-name') || 'Staff';
+      const role = pwdBtn.getAttribute('data-role') || '';
+      const newPassword = prompt(`Enter new password for ${name} (${role}) (minimum 8 characters):`);
+      if (newPassword === null) return;
+      if (newPassword.length < 8) {
+        showToast('Password must be at least 8 characters.', 'warning');
+        return;
+      }
+      try {
+        setLoading(true);
+        const res = await apiRequest(`/hod/staff/${id}/password`, {
+          method: 'PATCH',
+          body: { newPassword },
+        });
+        showToast(res.message || 'Password updated successfully.', 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update password.', 'danger');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const btn = e.target.closest('.toggle-staff-btn');
     if (!btn) return;
     const id = btn.getAttribute('data-id');
@@ -986,6 +1067,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    if (hash === '#holidays') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodHolidaysTab');
+      loadHodHolidays();
+      return;
+    }
+
     if (hash.startsWith('#section-')) {
       const secCode = hash.replace('#section-', '');
       openFilteredSectionsView({ sectionCode: secCode });
@@ -1049,8 +1139,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>
             <input type="text" class="form-control form-control-sm ms-note-input" data-id="${s._id}" value="${escapeHtml(s.residenceNote || '')}" placeholder="Bus No / Hostel Block..." />
           </td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
             <button class="btn btn-sm btn-outline-primary ms-save-btn" data-id="${s._id}">Save</button>
+            <button class="btn btn-sm btn-outline-warning ms-1 ms-reset-pwd-btn" data-roll="${escapeHtml(s.rollNumber)}" data-name="${escapeHtml(s.name || s.rollNumber)}" title="Reset password to pec@123"><i class="bi bi-key"></i> Reset</button>
           </td>
         </tr>
       `;
@@ -1069,6 +1160,25 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('msCategoryFilter')?.addEventListener('change', loadManageStudents);
 
   document.getElementById('msTableBody')?.addEventListener('click', async (e) => {
+    const resetBtn = e.target.closest('.ms-reset-pwd-btn');
+    if (resetBtn) {
+      const roll = resetBtn.getAttribute('data-roll');
+      const name = resetBtn.getAttribute('data-name') || roll;
+      if (!confirm(`Reset password for ${roll} (${name}) back to pec@123?`)) return;
+      try {
+        setLoading(true);
+        const res = await apiRequest(`/hod/students/${encodeURIComponent(roll)}/reset-password`, {
+          method: 'PATCH',
+        });
+        showToast(res.message || `Password for ${roll} reset to pec@123.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Password reset failed.', 'danger');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const btn = e.target.closest('.ms-save-btn');
     if (!btn) return;
     const id = btn.getAttribute('data-id');
@@ -1215,6 +1325,73 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (sec) params.set('sectionCode', sec);
     if (q) params.set('search', q);
     window.location.href = `/api/students/export/excel?${params.toString()}`;
+  });
+
+  async function loadHodHolidays() {
+    try {
+      setLoading(true);
+      const res = await apiRequest('/hod/holidays');
+      const list = res.data.holidays || [];
+      const tbody = document.getElementById('hodHolidaysBody');
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No holiday or working-day overrides set yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list
+        .map(
+          (h) => `
+        <tr>
+          <td class="font-monospace fw-semibold">${escapeHtml(h.date)}</td>
+          <td>
+            <span class="badge ${h.type === 'HOLIDAY' ? 'text-bg-danger' : 'text-bg-success'}">
+              ${h.type === 'HOLIDAY' ? 'Holiday' : 'Working Day'}
+            </span>
+          </td>
+          <td class="small">${escapeHtml(h.reason || '-')}</td>
+          <td class="small text-muted">${escapeHtml(h.createdByName || '-')}</td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-outline-danger del-holiday-btn" data-id="${h._id}">Remove</button>
+          </td>
+        </tr>
+      `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load holidays.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodHolidayForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await apiRequest('/hod/holidays', {
+        method: 'POST',
+        body: {
+          date: document.getElementById('holDateInput').value,
+          type: document.getElementById('holTypeInput').value,
+          reason: document.getElementById('holReasonInput').value.trim(),
+        },
+      });
+      showToast('Date rule saved.', 'success');
+      document.getElementById('hodHolidayForm').reset();
+      await loadHodHolidays();
+    } catch (err) {
+      showToast(err.message || 'Failed to save date rule.', 'danger');
+    }
+  });
+
+  document.getElementById('hodHolidaysBody')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('.del-holiday-btn');
+    if (!btn) return;
+    try {
+      await apiRequest(`/hod/holidays/${btn.getAttribute('data-id')}`, { method: 'DELETE' });
+      showToast('Override removed.', 'success');
+      await loadHodHolidays();
+    } catch (err) {
+      showToast(err.message || 'Failed to remove override.', 'danger');
+    }
   });
 
   window.addEventListener('hashchange', handleHodHashNavigation);

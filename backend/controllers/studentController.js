@@ -12,7 +12,7 @@ async function buildStudentFilterAndList(req) {
 
   if (req.user.role === ROLES.CR || req.user.role === ROLES.GR) {
     filter.sectionCode = req.user.assignedSection;
-  } else if (req.user.role === ROLES.TEACHER && String(req.query.assignedOnly) === 'true') {
+  } else if (req.user.role === ROLES.TEACHER) {
     const assignedSecs = await Section.find({
       classTeacher: req.user._id,
       isActive: true,

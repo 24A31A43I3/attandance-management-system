@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     sectionCode: user.assignedSection,
     date: null,
     isFinalized: false,
+    isEditingOneTime: false,
     roster: [],
   };
 
@@ -47,6 +48,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="badge text-bg-dark">Dev Mode</span>
           </div>
         `;
+      } else if (data.isHoliday) {
+        state.isFinalized = true;
+        banner.classList.remove('d-none', 'alert-info');
+        banner.classList.add('alert-warning');
+        banner.innerHTML = `<i class="bi bi-calendar-x me-2"></i><strong>Holiday (${escapeHtml(data.holidayReason)}):</strong> Attendance cannot be submitted on a holiday.`;
+        document.getElementById('suffixEntryCard').classList.add('d-none');
+        document.getElementById('markRemainingPresentBtn').classList.add('d-none');
+        document.getElementById('markRemainingAbsentBtn').classList.add('d-none');
+        document.getElementById('clearMarksBtn').classList.add('d-none');
+        document.getElementById('openConfirmModalBtn').classList.add('d-none');
+        document.getElementById('actionColHeader').classList.add('d-none');
       } else if (state.isFinalized) {
         banner.classList.remove('d-none');
         document.getElementById('suffixEntryCard').classList.add('d-none');
@@ -55,9 +67,62 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('clearMarksBtn').classList.add('d-none');
         document.getElementById('openConfirmModalBtn').classList.add('d-none');
         document.getElementById('actionColHeader').classList.add('d-none');
-        if (data.submissionMeta) {
-          document.getElementById('finalizedMetaBadge').textContent =
-            `Submitted by ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`;
+        const metaBadge = document.getElementById('finalizedMetaBadge');
+        if (metaBadge && data.submissionMeta) {
+          metaBadge.textContent = `Submitted by ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`;
+        }
+
+        if (data.canCrGrOneTimeEdit) {
+          banner.classList.remove('alert-info');
+          banner.classList.add('alert-warning');
+          banner.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <i class="bi bi-pencil-square me-2"></i>
+                <strong>Attendance Submitted:</strong> You have a <strong>one-time edit</strong> option remaining for today. After saving this edit, you cannot modify it again.
+              </div>
+              <button type="button" class="btn btn-sm btn-primary fw-semibold" id="startOneTimeEditBtn">
+                <i class="bi bi-pencil me-1"></i> Edit Attendance (1 Time Only)
+              </button>
+            </div>
+          `;
+          document.getElementById('startOneTimeEditBtn')?.addEventListener('click', () => {
+            state.isEditingOneTime = true;
+            state.isFinalized = false;
+            banner.innerHTML = `
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                  <strong>One-Time Edit Mode:</strong> Update Present/Absent below and click <strong>Save One-Time Edit</strong>. This is your only edit for today.
+                </div>
+                <button type="button" class="btn btn-sm btn-success fw-semibold" id="bannerSaveOneTimeEditBtn">
+                  <i class="bi bi-check2-all me-1"></i> Save One-Time Edit
+                </button>
+              </div>
+            `;
+            document.getElementById('bannerSaveOneTimeEditBtn')?.addEventListener('click', () => {
+              document.getElementById('openConfirmModalBtn')?.click();
+            });
+            const submitBtn = document.getElementById('openConfirmModalBtn');
+            if (submitBtn) {
+              submitBtn.classList.remove('d-none');
+              submitBtn.disabled = false;
+              submitBtn.innerHTML = '<i class="bi bi-check2-all me-1"></i> Save One-Time Edit';
+            }
+            document.getElementById('actionColHeader')?.classList.remove('d-none');
+            renderRoster();
+          });
+        } else if (data.crGrEditUsed) {
+          banner.classList.remove('alert-warning');
+          banner.classList.add('alert-info');
+          banner.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div>
+                <i class="bi bi-lock-fill me-2"></i>
+                <strong>Attendance Locked (One-Time Edit Used):</strong> You have already used your one-time edit for today. Contact your Class Teacher for any further corrections.
+              </div>
+            </div>
+          `;
         }
       }
 
@@ -296,8 +361,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       confirmModal.hide();
       setLoading(true);
-      await apiRequest('/attendance/submit', {
-        method: 'POST',
+      const endpoint = state.isEditingOneTime ? '/attendance/cr-gr-edit' : '/attendance/submit';
+      const method = state.isEditingOneTime ? 'PATCH' : 'POST';
+      await apiRequest(endpoint, {
+        method,
         body: {
           sectionCode: state.sectionCode,
           date: state.date,
@@ -307,7 +374,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           })),
         },
       });
-      showToast('Attendance finalized and saved successfully!', 'success');
+      const wasOneTimeEdit = state.isEditingOneTime;
+      state.isEditingOneTime = false;
+      showToast(
+        wasOneTimeEdit
+          ? 'One-time edit saved! Attendance is now permanently locked.'
+          : 'Attendance finalized and saved successfully!',
+        'success'
+      );
       await loadSectionAttendance();
     } catch (err) {
       showToast(err.message, 'danger');

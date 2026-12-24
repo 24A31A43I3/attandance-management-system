@@ -14,7 +14,7 @@
     <div class="main-wrapper">
       <header id="appTopbar" class="topbar"></header>
       <main class="content-area">
-        <ul class="nav nav-tabs mb-4" id="teacherTabs" role="tablist">
+        <ul class="nav nav-tabs d-none mb-4" id="teacherTabs" role="tablist">
           <li class="nav-item">
             <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#sectionTab" type="button">
               <i class="bi bi-calendar-check me-1"></i> Section Attendance &amp; Corrections
@@ -58,23 +58,23 @@
             <div class="card mb-4">
               <div class="card-body">
                 <div class="row g-3 align-items-end">
-                  <div class="col-md-3">
-                    <label class="form-label fw-semibold">Year</label>
+                  <div class="d-none">
                     <select id="teacherYearFilter" class="form-select">
                       <option value="">All Years</option>
                       <option value="II">II Year</option>
                       <option value="III">III Year</option>
                     </select>
-                  </div>
-                  <div class="col-md-3">
-                    <label class="form-label fw-semibold">Section</label>
                     <select id="teacherSectionSelect" class="form-select"></select>
                   </div>
-                  <div class="col-md-3">
+                  <div class="col-md-4">
+                    <label class="form-label fw-semibold">Allocated Class</label>
+                    <div class="form-control bg-light fw-bold text-primary" id="teacherAllocatedClassLabel">-</div>
+                  </div>
+                  <div class="col-md-4">
                     <label class="form-label fw-semibold">Attendance Date (IST)</label>
                     <input type="date" id="teacherDateInput" class="form-control" />
                   </div>
-                  <div class="col-md-3">
+                  <div class="col-md-4">
                     <button id="loadSectionBtn" class="btn btn-primary w-100 fw-semibold">
                       <i class="bi bi-search me-1"></i> Load Attendance
                     </button>
@@ -111,11 +111,65 @@
               </div>
             </div>
 
+            <!-- Bulk Suffix Entry Card (Only for Allotted Class Teacher when Not Finalized) -->
+            <div class="card mb-4 d-none" id="teacherBulkEntryCard">
+              <div class="card-header bg-white fw-bold">
+                <i class="bi bi-pencil-square me-2 text-primary"></i>Bulk Entry: Enter 2-Character Roll Number Suffixes
+              </div>
+              <div class="card-body">
+                <div class="row g-3 align-items-stretch">
+                  <div class="col-lg-8 d-flex flex-column">
+                    <label for="tSuffixTextarea" class="form-label fw-semibold">
+                      Enter last 2 characters separated by commas or new lines
+                    </label>
+                    <textarea
+                      id="tSuffixTextarea"
+                      class="form-control font-monospace flex-grow-1"
+                      rows="3"
+                      placeholder="Example: D3, D5, D6, D7, D8, D9, E0, E2, E5"
+                    ></textarea>
+                  </div>
+                  <div class="col-lg-4 d-flex flex-column justify-content-between">
+                    <div>
+                      <label class="form-label fw-semibold">Apply Status to Entered Suffixes</label>
+                      <div class="btn-group w-100 mb-2" role="group">
+                        <input type="radio" class="btn-check" name="tBulkStatus" id="tBulkPresent" value="PRESENT" checked />
+                        <label class="btn btn-outline-success" for="tBulkPresent">
+                          <i class="bi bi-check-circle me-1"></i> Present
+                        </label>
+                        <input type="radio" class="btn-check" name="tBulkStatus" id="tBulkAbsent" value="ABSENT" />
+                        <label class="btn btn-outline-danger" for="tBulkAbsent">
+                          <i class="bi bi-x-circle me-1"></i> Absent
+                        </label>
+                      </div>
+                    </div>
+                    <button type="button" id="tPreviewBtn" class="btn btn-primary w-100 fw-semibold">
+                      <i class="bi bi-eye me-1"></i> Generate Roll Numbers &amp; Preview
+                    </button>
+                  </div>
+                </div>
+                <div class="form-text mt-2">
+                  Enter 2-character suffixes (e.g., <code>01, D3, J8</code>). For lateral-entry (<code>25A35A43xx</code> / <code>26A35A43xx</code>), enter <code>le-01, le-02</code> or <code>le01, le02</code> (or full roll number). Remaining students stay <strong>Not Marked</strong> for explicit review.
+                </div>
+                <div id="tPreviewErrorBox" class="alert alert-danger mt-3 d-none"></div>
+                <div id="tGeneratedPreviewBox" class="mt-3 p-3 bg-light rounded border d-none">
+                  <div class="fw-semibold small text-muted mb-2">
+                    Generated Full Roll Numbers Preview (<span id="tGeneratedCount">0</span>):
+                  </div>
+                  <div id="tGeneratedChips" class="d-flex flex-wrap gap-2"></div>
+                </div>
+              </div>
+            </div>
+
             <div class="card">
               <div class="card-header bg-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span class="fw-bold" id="tTableTitle">Section Attendance Roster</span>
-                <div class="d-flex gap-2" id="teacherSubmitControls">
-                  <button class="btn btn-sm btn-outline-success" id="tMarkAllPresentBtn">Mark All Present</button>
+                <div class="d-flex flex-wrap gap-2 align-items-center" id="teacherSubmitControls">
+                  <button class="btn btn-sm btn-outline-success" id="tMarkRemainingPresentBtn">Confirm Remaining Present</button>
+                  <button class="btn btn-sm btn-outline-danger" id="tMarkRemainingAbsentBtn">Confirm Remaining Absent</button>
+                  <button class="btn btn-sm btn-outline-secondary" id="tClearMarksBtn">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Clear
+                  </button>
                   <button class="btn btn-sm btn-primary fw-semibold" id="tSubmitBtn">Submit Complete Attendance</button>
                 </div>
               </div>

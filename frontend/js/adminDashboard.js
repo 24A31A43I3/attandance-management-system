@@ -27,10 +27,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td><span class="badge text-bg-primary">${escapeHtml(u.role)}</span></td>
           <td>${u.assignedSection ? escapeHtml(u.assignedSection) : '-'}</td>
           <td>${u.isActive ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>'}</td>
-          <td class="text-end">
+          <td class="text-end text-nowrap">
             ${
               u._id !== currentUser._id
-                ? `<button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-user-btn" data-id="${u._id}" data-active="${u.isActive}">
+                ? `<button class="btn btn-sm btn-outline-warning me-1 change-user-pwd-btn" data-id="${u._id}" data-name="${escapeHtml(u.name)}" data-role="${escapeHtml(u.role)}" title="Change Password">
+                    <i class="bi bi-key"></i> Password
+                  </button>
+                  <button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-user-btn" data-id="${u._id}" data-active="${u.isActive}">
                     ${u.isActive ? 'Deactivate' : 'Activate'}
                   </button>`
                 : '<span class="small text-muted">Current Admin</span>'
@@ -81,6 +84,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('usersTableBody').addEventListener('click', async (e) => {
+    const pwdBtn = e.target.closest('.change-user-pwd-btn');
+    if (pwdBtn) {
+      const id = pwdBtn.getAttribute('data-id');
+      const name = pwdBtn.getAttribute('data-name') || 'User';
+      const role = pwdBtn.getAttribute('data-role') || '';
+      const newPassword = prompt(`Enter new password for ${name} (${role}) (minimum 8 characters):`);
+      if (newPassword === null) return;
+      if (newPassword.length < 8) {
+        showToast('Password must be at least 8 characters.', 'warning');
+        return;
+      }
+      try {
+        setLoading(true);
+        await apiRequest(`/users/${id}`, {
+          method: 'PATCH',
+          body: { password: newPassword },
+        });
+        showToast(`Password updated for ${name}.`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Failed to update password.', 'danger');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     const btn = e.target.closest('.toggle-user-btn');
     if (!btn) return;
     const id = btn.getAttribute('data-id');
@@ -124,6 +153,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td>${escapeHtml(s.year)}</td>
           <td>${escapeHtml(s.sectionCode)}</td>
           <td>${escapeHtml(s.name || '-')}</td>
+          <td class="text-end text-nowrap">
+            <button class="btn btn-sm btn-outline-warning admin-reset-pwd-btn" data-roll="${escapeHtml(s.rollNumber)}" data-name="${escapeHtml(s.name || s.rollNumber)}" title="Reset password to pec@123"><i class="bi bi-key"></i> Reset Password</button>
+          </td>
         </tr>
       `
         )
@@ -137,6 +169,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('studentsTabBtn').addEventListener('click', loadStudents);
   document.getElementById('loadStudentsBtn').addEventListener('click', loadStudents);
+
+  document.getElementById('studentsTableBody').addEventListener('click', async (e) => {
+    const resetBtn = e.target.closest('.admin-reset-pwd-btn');
+    if (!resetBtn) return;
+    const roll = resetBtn.getAttribute('data-roll');
+    const name = resetBtn.getAttribute('data-name') || roll;
+    if (!confirm(`Reset password for ${roll} (${name}) back to pec@123?`)) return;
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/hod/students/${encodeURIComponent(roll)}/reset-password`, {
+        method: 'PATCH',
+      });
+      showToast(res.message || `Password for ${roll} reset to pec@123.`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Password reset failed.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
 
   document.getElementById('addStudentForm').addEventListener('submit', async (e) => {
     e.preventDefault();

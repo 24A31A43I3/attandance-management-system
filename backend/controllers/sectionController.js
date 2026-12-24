@@ -8,6 +8,8 @@ async function listSections(req, res, next) {
     const filter = { isActive: true };
     if (req.user.role === ROLES.CR || req.user.role === ROLES.GR) {
       filter.code = req.user.assignedSection;
+    } else if (req.user.role === ROLES.TEACHER) {
+      filter.classTeacher = req.user._id;
     }
 
     const [sections, counts] = await Promise.all([

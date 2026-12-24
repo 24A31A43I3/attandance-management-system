@@ -94,6 +94,10 @@ const attendanceSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    crGrEditUsed: {
+      type: Boolean,
+      default: false,
+    },
     correctionReason: {
       type: String,
       default: null,

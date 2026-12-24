@@ -1,4 +1,5 @@
 const hodService = require('../services/hodService');
+const holidayService = require('../services/holidayService');
 const reportService = require('../services/reportService');
 const { getTodayIST, isValidDateString } = require('../utils/dateUtils');
 const AppError = require('../utils/AppError');
@@ -202,6 +203,66 @@ async function allotClassTeacher(req, res, next) {
   }
 }
 
+async function listHolidays(_req, res, next) {
+  try {
+    const holidays = await holidayService.listHolidays();
+    res.status(200).json({ success: true, data: { holidays } });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function upsertHoliday(req, res, next) {
+  try {
+    const holiday = await holidayService.upsertHoliday(req.body, req.user);
+    res.status(200).json({
+      success: true,
+      message: `${holiday.date} marked as ${holiday.type === 'HOLIDAY' ? 'Holiday' : 'Working Day'}.`,
+      data: { holiday },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteHoliday(req, res, next) {
+  try {
+    await holidayService.deleteHoliday(req.params.id);
+    res.status(200).json({
+      success: true,
+      message: 'Holiday / working-day override removed.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function resetStudentPassword(req, res, next) {
+  try {
+    const result = await hodService.resetStudentPasswordToDefault(req.params.rollNumber);
+    res.status(200).json({
+      success: true,
+      message: `Password for ${result.rollNumber} (${result.name}) reset to pec@123.`,
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateStaffPassword(req, res, next) {
+  try {
+    const user = await hodService.updateStaffPassword(req.params.id, req.body.newPassword);
+    res.status(200).json({
+      success: true,
+      message: `Password updated for ${user.name} (${user.role}).`,
+      data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getOverview,
   getSectionAbsentees,
@@ -214,4 +275,9 @@ module.exports = {
   assignRepByRoll,
   toggleStaffStatus,
   allotClassTeacher,
+  listHolidays,
+  upsertHoliday,
+  deleteHoliday,
+  resetStudentPassword,
+  updateStaffPassword,
 };
