@@ -1,3 +1,11 @@
+(function ensurePwaScript() {
+  if (!document.querySelector('script[src="/js/pwa.js"]')) {
+    const s = document.createElement('script');
+    s.src = '/js/pwa.js';
+    document.body.appendChild(s);
+  }
+})();
+
 async function initAuthenticatedLayout({ allowedRoles = [], pageTitle = 'Dashboard', activeNav = '' }) {
   try {
     const res = await apiRequest('/auth/me');
