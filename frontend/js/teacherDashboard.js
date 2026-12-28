@@ -328,6 +328,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         .map((r) => `<span class="roll-chip">${escapeHtml(r)}</span>`)
         .join('');
       previewBox.classList.remove('d-none');
+      document.getElementById('tSuffixTextarea').value = '';
 
       const rollSet = new Set(rolls);
       state.draftRecords.forEach((rec) => {
