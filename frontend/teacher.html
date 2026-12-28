@@ -81,9 +81,12 @@
                     <label class="form-label fw-semibold">Attendance Date (IST)</label>
                     <input type="date" id="teacherDateInput" class="form-control" />
                   </div>
-                  <div class="col-md-4">
-                    <button id="loadSectionBtn" class="btn btn-primary w-100 fw-semibold">
+                  <div class="col-md-4 d-flex gap-2">
+                    <button id="loadSectionBtn" class="btn btn-primary flex-grow-1 fw-semibold">
                       <i class="bi bi-search me-1"></i> Load Attendance
+                    </button>
+                    <button id="tExportDayExcelBtn" class="btn btn-success fw-semibold text-nowrap" title="Export selected date attendance as Excel (.xlsx)">
+                      <i class="bi bi-file-earmark-excel me-1"></i> Export
                     </button>
                   </div>
                 </div>

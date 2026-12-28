@@ -33,6 +33,9 @@ window.initComplaintsPanel = function initComplaintsPanel(containerId) {
               <option value="III-A">III-A</option>
               <option value="III-B">III-B</option>
               <option value="III-C">III-C</option>
+              <option value="IV-A">IV-A</option>
+              <option value="IV-B">IV-B</option>
+              <option value="IV-C">IV-C</option>
             </select>
           </div>
           <div class="col-md-4 col-8">

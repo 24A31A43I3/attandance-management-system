@@ -2,7 +2,7 @@ const Section = require('../models/Section');
 const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const User = require('../models/User');
-const { ATTENDANCE_STATUS, DEFAULT_SESSION, ROLES, YEARS } = require('../config/constants');
+const { ATTENDANCE_STATUS, DEFAULT_SESSION, ROLES, SECTION_CODES, YEARS } = require('../config/constants');
 const env = require('../config/env');
 const { getTodayIST } = require('../utils/dateUtils');
 const AppError = require('../utils/AppError');
@@ -313,12 +313,61 @@ async function getDayAttendanceRecords({
 }
 
 async function listDepartmentStaff() {
-  const users = await User.find({
-    role: { $in: [ROLES.TEACHER, ROLES.CR, ROLES.GR] },
-  })
-    .sort({ role: 1, assignedSection: 1, name: 1 })
-    .lean();
-  return users;
+  const [users, sections] = await Promise.all([
+    User.find({
+      role: { $in: [ROLES.TEACHER, ROLES.CR, ROLES.GR] },
+    })
+      .select('name username email role assignedSection isActive lastLoginAt createdAt')
+      .lean(),
+    Section.find({ isActive: true }).select('code classTeacher').lean(),
+  ]);
+
+  const sectionOrder = (code) => {
+    const idx = SECTION_CODES.indexOf(code);
+    return idx === -1 ? 999 : idx;
+  };
+
+  const teacherSectionsMap = new Map();
+  for (const sec of sections) {
+    if (!sec.classTeacher) continue;
+    const tid = sec.classTeacher.toString();
+    if (!teacherSectionsMap.has(tid)) teacherSectionsMap.set(tid, []);
+    teacherSectionsMap.get(tid).push(sec.code);
+  }
+  for (const list of teacherSectionsMap.values()) {
+    list.sort((a, b) => sectionOrder(a) - sectionOrder(b));
+  }
+
+  const enriched = users.map((u) => {
+    if (u.role === ROLES.TEACHER) {
+      const allottedSections = teacherSectionsMap.get(u._id.toString()) || [];
+      return {
+        ...u,
+        allottedSections,
+        displaySection: allottedSections.length > 0 ? allottedSections.join(', ') : 'Not Allotted',
+      };
+    }
+    return {
+      ...u,
+      allottedSections: u.assignedSection ? [u.assignedSection] : [],
+      displaySection: u.assignedSection || '-',
+    };
+  });
+
+  enriched.sort((a, b) => {
+    const aIsTeacher = a.role === ROLES.TEACHER ? 0 : 1;
+    const bIsTeacher = b.role === ROLES.TEACHER ? 0 : 1;
+    if (aIsTeacher !== bIsTeacher) return aIsTeacher - bIsTeacher;
+
+    const aSec = a.allottedSections[0] ? sectionOrder(a.allottedSections[0]) : 999;
+    const bSec = b.allottedSections[0] ? sectionOrder(b.allottedSections[0]) : 999;
+    if (aSec !== bSec) return aSec - bSec;
+
+    if (a.role !== b.role) return a.role.localeCompare(b.role);
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+
+  return enriched;
 }
 
 async function createTeacherAccount({ name, username, email, password }) {
@@ -465,21 +514,131 @@ async function resetStudentPasswordToDefault(rollNumber) {
   };
 }
 
-async function updateStaffPassword(userId, newPassword) {
-  if (!newPassword || String(newPassword).length < 8) {
-    throw new AppError('New password must be at least 8 characters.', 400);
-  }
+async function updateStaffCredentials(userId, { name, email, username, newPassword }) {
   const user = await User.findById(userId);
   if (!user) {
     throw new AppError('Staff account not found.', 404);
   }
   if (![ROLES.TEACHER, ROLES.CR, ROLES.GR].includes(user.role)) {
-    throw new AppError('Only Teacher, CR, or GR passwords can be updated here.', 403);
+    throw new AppError('Only Teacher, CR, or GR accounts can be updated here.', 403);
   }
-  user.password = String(newPassword);
-  user.failedLoginAttempts = 0;
+
+  const hasName = name !== undefined && String(name).trim() !== '';
+  const hasEmail = email !== undefined && String(email).trim() !== '';
+  const hasUsername = username !== undefined && String(username).trim() !== '';
+  const hasPassword = newPassword !== undefined && String(newPassword) !== '';
+  if (!hasName && !hasEmail && !hasUsername && !hasPassword) {
+    throw new AppError('Provide name, email, username, or password to update.', 400);
+  }
+
+  let nameChanged = false;
+  if (hasName) {
+    const trimmedName = String(name).trim();
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      throw new AppError('Name must be between 2 and 100 characters.', 400);
+    }
+    if (trimmedName !== user.name) {
+      user.name = trimmedName;
+      nameChanged = true;
+    }
+  }
+
+  if (hasEmail) {
+    const normalizedEmail = String(email).trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      throw new AppError('Please provide a valid email address.', 400);
+    }
+    const dupEmail = await User.findOne({
+      email: normalizedEmail,
+      _id: { $ne: user._id },
+    }).lean();
+    if (dupEmail) {
+      throw new AppError(`Email "${normalizedEmail}" is already in use.`, 409);
+    }
+    user.email = normalizedEmail;
+  }
+
+  if (hasUsername) {
+    const normalizedUsername = String(username).trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUsername)) {
+      throw new AppError(
+        'Username must be 3-40 characters and contain only lowercase letters, numbers, ., _, -.',
+        400
+      );
+    }
+    const duplicate = await User.findOne({
+      username: normalizedUsername,
+      _id: { $ne: user._id },
+    }).lean();
+    if (duplicate) {
+      throw new AppError(`Username "${normalizedUsername}" is already in use.`, 409);
+    }
+    user.username = normalizedUsername;
+  }
+
+  if (hasPassword) {
+    if (String(newPassword).length < 8) {
+      throw new AppError('New password must be at least 8 characters.', 400);
+    }
+    user.password = String(newPassword);
+    user.failedLoginAttempts = 0;
+  }
+
   await user.save();
+
+  if (nameChanged && user.role === ROLES.TEACHER) {
+    await Section.updateMany(
+      { classTeacher: user._id },
+      { $set: { classTeacherName: user.name } }
+    );
+  }
+
   return user.toSafeJSON();
+}
+
+async function deleteStaffAccount(userId) {
+  const user = await User.findById(userId);
+  if (!user) {
+    throw new AppError('Staff account not found.', 404);
+  }
+  if (![ROLES.TEACHER, ROLES.CR, ROLES.GR].includes(user.role)) {
+    throw new AppError('Only Teacher, CR, or GR accounts can be deleted here.', 403);
+  }
+
+  if (user.role === ROLES.CR || user.role === ROLES.GR) {
+    const previousRole = user.role;
+    user.role = ROLES.STUDENT;
+    user.password = env.defaultStudentPassword;
+    user.failedLoginAttempts = 0;
+    user.isActive = true;
+    await user.save();
+    return {
+      id: user._id,
+      name: user.name,
+      username: user.username,
+      role: ROLES.STUDENT,
+      previousRole,
+      revertedToStudent: true,
+    };
+  }
+
+  await Section.updateMany(
+    { classTeacher: user._id },
+    { $set: { classTeacher: null, classTeacherName: null } }
+  );
+  await User.deleteOne({ _id: user._id });
+
+  return {
+    id: user._id,
+    name: user.name,
+    username: user.username,
+    role: user.role,
+    revertedToStudent: false,
+  };
+}
+
+async function updateStaffPassword(userId, newPassword) {
+  return updateStaffCredentials(userId, { newPassword });
 }
 
 module.exports = {
@@ -494,4 +653,6 @@ module.exports = {
   allotSectionClassTeacher,
   resetStudentPasswordToDefault,
   updateStaffPassword,
+  updateStaffCredentials,
+  deleteStaffAccount,
 };

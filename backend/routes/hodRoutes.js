@@ -55,6 +55,16 @@ router.patch(
   hodController.updateStaffPassword
 );
 router.patch(
+  '/staff/:id/credentials',
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
+  hodController.updateStaffCredentials
+);
+router.delete(
+  '/staff/:id',
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
+  hodController.deleteStaff
+);
+router.patch(
   '/sections/:sectionCode/allot-teacher',
   authorizeRoles(ROLES.HOD, ROLES.ADMIN),
   allotTeacherValidator,

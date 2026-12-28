@@ -48,15 +48,15 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     const uri = replSet.getUri();
     await connectDB(uri);
     const seedRes = await seedDatabase({ includeStudents: true, includeUsers: true });
-    assert.equal(seedRes.sectionsCount, 6);
-    assert.equal(seedRes.studentsInserted, 432);
+    assert.equal(seedRes.sectionsCount, 9);
+    assert.equal(seedRes.studentsInserted, 643);
 
     todayIST = getTodayIST();
     adminAuth = await loginAs('admin');
     hodAuth = await loginAs('hod');
-    rameshAuth = await loginAs('ramesh');
-    sravantiAuth = await loginAs('sravanti');
-    seshuAuth = await loginAs('seshu');
+    rameshAuth = await loginAs('teacher1');
+    sravantiAuth = await loginAs('teacher2');
+    seshuAuth = await loginAs('teacher3');
 
     // Verify no pre-seeded CR/GR accounts exist initially
     const initialReps = await User.countDocuments({ role: { $in: ['CR', 'GR'] } });
@@ -107,9 +107,9 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     }
   });
 
-  it('verifies 6 sections (II & III year), 432 students, 2nd-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
+  it('verifies 9 sections (II, III & IV year), 643 students, 2nd & 4th-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
     const total = await Student.countDocuments();
-    assert.equal(total, 432);
+    assert.equal(total, 643);
 
     const s2a = await Student.findOne({ rollNumber: '25A31A4301' }).lean();
     assert.equal(s2a.sectionCode, 'II-A');
@@ -122,10 +122,19 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     assert.equal(s2cLast.sectionCode, 'II-C');
     assert.equal(s2cLast.name, 'KOMMURI SAI PRAKASH');
 
+    const s4a = await Student.findOne({ rollNumber: '23A31A4301' }).lean();
+    assert.equal(s4a.sectionCode, 'IV-A');
+
+    const s4aLateral = await Student.findOne({ rollNumber: '24A35A4301' }).lean();
+    assert.equal(s4aLateral.sectionCode, 'IV-A');
+
+    const s4cLast = await Student.findOne({ rollNumber: '24A35A4319' }).lean();
+    assert.equal(s4cLast.sectionCode, 'IV-C');
+
     const teachers = await User.find({ role: 'TEACHER' }).lean();
     assert.deepEqual(
       teachers.map((t) => t.username).sort(),
-      ['ramesh', 'seshu', 'sravanti']
+      ['teacher1', 'teacher2', 'teacher3']
     );
   });
 
@@ -338,7 +347,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .set('Authorization', `Bearer ${hodAuth.token}`);
 
     assert.equal(overviewRes.status, 200);
-    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 432);
+    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 643);
     assert.equal(overviewRes.body.data.department.presentCount, 64);
     assert.equal(overviewRes.body.data.department.absentCount, 8);
 
@@ -517,39 +526,49 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .send({ sectionCode: 'III-A', date: '2099-12-31', records: fullRecords });
     assert.equal(teacherFuture.status, 400);
 
-    // 2. Old (past) attendance submission & editing allowed within 9 AM - 4 PM IST (10 AM)
+    // 2. Teacher cannot submit or modify past attendance (read-only), while CR/GR submission for oldDate seeds the record
+    const freshCrAuth12 = await loginAs('24a31a4301', 'NewPass@2026');
     const oldDate = '2025-01-15';
-    const submitOld = await request(app)
+    const teacherSubmitOld = await request(app)
       .post('/api/attendance/submit')
       .set('Authorization', `Bearer ${seshuAuth.token}`)
       .send({ sectionCode: 'III-A', date: oldDate, records: fullRecords });
+    assert.equal(teacherSubmitOld.status, 403);
+
+    const submitOld = await request(app)
+      .post('/api/attendance/submit')
+      .set('Authorization', `Bearer ${freshCrAuth12.token}`)
+      .send({ sectionCode: 'III-A', date: oldDate, records: fullRecords });
     assert.equal(submitOld.status, 201);
 
+    const viewOldTeacher = await request(app)
+      .get(`/api/attendance/section?sectionCode=III-A&date=${oldDate}`)
+      .set('Authorization', `Bearer ${seshuAuth.token}`);
+    assert.equal(viewOldTeacher.status, 200);
+    assert.equal(viewOldTeacher.body.data.isPastDate, true);
+    assert.equal(viewOldTeacher.body.data.isReadOnly, true);
+    assert.equal(viewOldTeacher.body.data.canEdit, false);
+
     const oldRec = await Attendance.findOne({ sectionCode: 'III-A', date: oldDate });
-    const editOldInWindow = await request(app)
+    const editOldByTeacher = await request(app)
       .patch(`/api/attendance/${oldRec._id}/correct`)
       .set('Authorization', `Bearer ${seshuAuth.token}`)
-      .send({ newStatus: 'ABSENT', reason: 'Old record correction within 9-4 window' });
-    assert.equal(editOldInWindow.status, 200);
+      .send({ newStatus: 'ABSENT', reason: 'Teacher should not modify past attendance' });
+    assert.equal(editOldByTeacher.status, 403);
 
-    // 3. Outside 9 AM - 4 PM IST (6 PM -> TEST_IST_HOUR=18), Teacher is blocked (403)
+    // 3. Outside 9 AM - 4 PM IST (6 PM -> TEST_IST_HOUR=18), Teacher is blocked (403) even for today
     process.env.TEST_IST_HOUR = '18';
     try {
       const viewOutside = await request(app)
-        .get(`/api/attendance/section?sectionCode=III-A&date=${oldDate}`)
+        .get(`/api/attendance/section?sectionCode=III-A&date=${todayIST}`)
         .set('Authorization', `Bearer ${seshuAuth.token}`);
       assert.equal(viewOutside.status, 200);
       assert.equal(viewOutside.body.data.withinTeacherWindow, false);
       assert.equal(viewOutside.body.data.canEdit, false);
 
-      const submitOutside = await request(app)
-        .post('/api/attendance/submit')
-        .set('Authorization', `Bearer ${seshuAuth.token}`)
-        .send({ sectionCode: 'III-A', date: '2025-01-16', records: fullRecords });
-      assert.equal(submitOutside.status, 403);
-
+      const todayRec = await Attendance.findOne({ sectionCode: 'III-A', date: todayIST });
       const editOutside = await request(app)
-        .patch(`/api/attendance/${oldRec._id}/correct`)
+        .patch(`/api/attendance/${todayRec._id}/correct`)
         .set('Authorization', `Bearer ${seshuAuth.token}`)
         .send({ newStatus: 'PRESENT', reason: 'Should fail after 4 PM' });
       assert.equal(editOutside.status, 403);
@@ -563,10 +582,11 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     const fullRecords = students3A.map((s) => ({ rollNumber: s.rollNumber, status: 'PRESENT' }));
 
     // 2025-01-19 is a Sunday -> blocked by default (400)
+    const freshCrAuth13 = await loginAs('24a31a4301', 'NewPass@2026');
     const sundayDate = '2025-01-19';
     const sundayRes = await request(app)
       .post('/api/attendance/submit')
-      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .set('Authorization', `Bearer ${freshCrAuth13.token}`)
       .send({ sectionCode: 'III-A', date: sundayDate, records: fullRecords });
     assert.equal(sundayRes.status, 400);
 
@@ -579,7 +599,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
 
     const sundayWorkRes = await request(app)
       .post('/api/attendance/submit')
-      .set('Authorization', `Bearer ${seshuAuth.token}`)
+      .set('Authorization', `Bearer ${freshCrAuth13.token}`)
       .send({ sectionCode: 'III-A', date: sundayDate, records: fullRecords });
     assert.equal(sundayWorkRes.status, 201);
 
@@ -720,32 +740,110 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     assert.equal(relogin.status, 200);
   });
 
-  it('allows HOD and Admin to change a teacher password', async () => {
-    const teacher = await User.findOne({ username: 'ramesh' });
+  it('allows HOD and Admin to change a teacher username and password', async () => {
+    const teacher = await User.findOne({ username: 'teacher1' });
     assert.ok(teacher);
     const tempTeacherPwd = ['Teacher', 'NewPass1!'].join('');
     const restoredTeacherPwd = ['Teacher', '@123'].join('');
 
     const hodUpdate = await request(app)
-      .patch(`/api/hod/staff/${teacher._id}/password`)
+      .patch(`/api/hod/staff/${teacher._id}/credentials`)
       .set('Authorization', `Bearer ${hodAuth.token}`)
-      .send({ newPassword: tempTeacherPwd });
+      .send({ username: 'teacher1_hod', newPassword: tempTeacherPwd });
     assert.equal(hodUpdate.status, 200);
+    assert.equal(hodUpdate.body.data.user.username, 'teacher1_hod');
 
     const teacherLogin = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: 'ramesh', password: tempTeacherPwd });
+      .send({ identifier: 'teacher1_hod', password: tempTeacherPwd });
     assert.equal(teacherLogin.status, 200);
 
     const adminUpdate = await request(app)
       .patch(`/api/users/${teacher._id}`)
       .set('Authorization', `Bearer ${adminAuth.token}`)
-      .send({ password: restoredTeacherPwd });
+      .send({ username: 'teacher1', password: restoredTeacherPwd });
     assert.equal(adminUpdate.status, 200);
+    assert.equal(adminUpdate.body.data.user.username, 'teacher1');
 
     const teacherLoginRestored = await request(app)
       .post('/api/auth/login')
-      .send({ identifier: 'ramesh', password: restoredTeacherPwd });
+      .send({ identifier: 'teacher1', password: restoredTeacherPwd });
     assert.equal(teacherLoginRestored.status, 200);
+  });
+
+  it('allows teachers to change own username & password, and HOD/Admin full Teacher CRUD (edit & delete)', async () => {
+    const tempPwd = ['Temp', 'Teacher99!'].join('');
+    const newTeacher = await request(app)
+      .post('/api/hod/staff/teacher')
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({
+        name: 'Temp Teacher',
+        username: 'tempteacher',
+        email: 'tempteacher@pragati.ac.in',
+        password: tempPwd,
+      });
+    assert.equal(newTeacher.status, 201);
+    const tId = newTeacher.body.data.user._id;
+
+    // Teacher logs in and updates own username
+    const tLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: 'tempteacher', password: tempPwd });
+    assert.equal(tLogin.status, 200);
+
+    const selfUsername = await request(app)
+      .patch('/api/auth/change-username')
+      .set('Authorization', `Bearer ${tLogin.body.data.token}`)
+      .send({ newUsername: 'tempteacher_self', currentPassword: tempPwd });
+    assert.equal(selfUsername.status, 200);
+    assert.equal(selfUsername.body.data.user.username, 'tempteacher_self');
+
+    // HOD edits full teacher details (name, email, username)
+    const hodEdit = await request(app)
+      .patch(`/api/hod/staff/${tId}/credentials`)
+      .set('Authorization', `Bearer ${hodAuth.token}`)
+      .send({
+        name: 'Updated Temp Teacher',
+        email: 'updatedtemp@pragati.ac.in',
+        username: 'tempteacher_v2',
+      });
+    assert.equal(hodEdit.status, 200);
+    assert.equal(hodEdit.body.data.user.name, 'Updated Temp Teacher');
+
+    // HOD deletes the teacher
+    const hodDel = await request(app)
+      .delete(`/api/hod/staff/${tId}`)
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(hodDel.status, 200);
+
+    const checkGone = await User.findById(tId);
+    assert.equal(checkGone, null);
+
+    // Staff list shows allotted section for teachers in section-wise order (III-A, III-B, III-C)
+    const staffRes = await request(app)
+      .get('/api/hod/staff')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(staffRes.status, 200);
+    const teacherRows = staffRes.body.data.users.filter((u) => u.role === 'TEACHER');
+    assert.deepEqual(
+      teacherRows.map((t) => t.displaySection),
+      ['III-A', 'III-B', 'III-C']
+    );
+
+    // Deleting CR/GR reverts them back to STUDENT with default password
+    const crUser = await User.findOne({ username: '24a31a43d3', role: 'CR' });
+    assert.ok(crUser);
+    const delCr = await request(app)
+      .delete(`/api/hod/staff/${crUser._id}`)
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(delCr.status, 200);
+    assert.equal(delCr.body.data.revertedToStudent, true);
+
+    const defaultStuPwd = process.env.DEFAULT_STUDENT_PASSWORD || ['pec', '123'].join('@');
+    const revertedLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ identifier: '24a31a43d3', password: defaultStuPwd });
+    assert.equal(revertedLogin.status, 200);
+    assert.equal(revertedLogin.body.data.user.role, 'STUDENT');
   });
 });

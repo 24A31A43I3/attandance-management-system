@@ -42,6 +42,14 @@ const updateUserValidator = [
     .trim()
     .isLength({ min: 2, max: 100 })
     .withMessage('Name must be between 2 and 100 characters'),
+  body('username')
+    .optional()
+    .trim()
+    .toLowerCase()
+    .isLength({ min: 3, max: 40 })
+    .withMessage('Username must be between 3 and 40 characters')
+    .matches(/^[a-z0-9._-]+$/)
+    .withMessage('Username can only contain lowercase letters, numbers, ., _, -'),
   body('email')
     .optional()
     .trim()

@@ -42,6 +42,14 @@ router.get(
   attendanceController.getSectionAttendance
 );
 
+router.get(
+  '/section/export/excel',
+  authorizeRoles(ROLES.TEACHER, ROLES.HOD, ROLES.ADMIN),
+  sectionAttendanceQueryValidator,
+  validateRequest,
+  attendanceController.exportSectionDayExcel
+);
+
 router.patch(
   '/:attendanceId/correct',
   authorizeRoles(ROLES.TEACHER, ROLES.HOD),

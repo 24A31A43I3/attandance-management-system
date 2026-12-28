@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const Section = require('../models/Section');
 const { ROLES } = require('../config/constants');
 const AppError = require('../utils/AppError');
 
@@ -56,9 +57,17 @@ async function updateUser(req, res, next) {
       return next(new AppError('User not found.', 404));
     }
 
-    const { name, email, role, assignedSection, isActive, password } = req.body;
+    const { name, username, email, role, assignedSection, isActive, password } = req.body;
 
     if (name !== undefined) user.name = name;
+    if (username !== undefined) {
+      const normUsername = String(username).trim().toLowerCase();
+      const dup = await User.findOne({ username: normUsername, _id: { $ne: user._id } }).lean();
+      if (dup) {
+        return next(new AppError(`Username "${normUsername}" is already in use.`, 409));
+      }
+      user.username = normUsername;
+    }
     if (email !== undefined) user.email = email;
     if (role !== undefined) user.role = String(role).toUpperCase();
 
@@ -80,9 +89,17 @@ async function updateUser(req, res, next) {
 
     if (password) {
       user.password = password;
+      user.failedLoginAttempts = 0;
     }
 
     await user.save();
+
+    if (user.role === ROLES.TEACHER && name !== undefined) {
+      await Section.updateMany(
+        { classTeacher: user._id },
+        { $set: { classTeacherName: user.name } }
+      );
+    }
 
     res.status(200).json({
       success: true,
@@ -94,8 +111,34 @@ async function updateUser(req, res, next) {
   }
 }
 
+async function deleteUser(req, res, next) {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return next(new AppError('User not found.', 404));
+    }
+    if (user._id.toString() === req.user._id.toString()) {
+      return next(new AppError('You cannot delete your own Admin account.', 400));
+    }
+
+    await Section.updateMany(
+      { classTeacher: user._id },
+      { $set: { classTeacher: null, classTeacherName: null } }
+    );
+    await User.deleteOne({ _id: user._id });
+
+    res.status(200).json({
+      success: true,
+      message: `Deleted user ${user.name} (${user.role}).`,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listUsers,
   createUser,
   updateUser,
+  deleteUser,
 };

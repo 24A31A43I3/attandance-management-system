@@ -118,13 +118,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? `Holiday: ${data.holidayReason}`
         : data.isFutureDate
           ? 'Future date attendance is not allowed'
-          : !data.withinTeacherWindow
-            ? 'Edit locked outside 9:00 AM – 4:00 PM IST'
-            : data.isReadOnly
-              ? `Class Teacher: ${data.section.classTeacherName || 'Not Allotted'}`
-              : data.submissionMeta
-                ? `By ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`
-                : '';
+          : data.isPastDate
+            ? 'Past date attendance is read-only (contact HOD for corrections)'
+            : !data.withinTeacherWindow
+              ? 'Edit locked outside 9:00 AM – 4:00 PM IST'
+              : data.isReadOnly
+                ? `Class Teacher: ${data.section.classTeacherName || 'Not Allotted'}`
+                : data.submissionMeta
+                  ? `By ${data.submissionMeta.submittedByName} (${data.submissionMeta.submittedByRole})`
+                  : '';
       submitControls.classList.add('d-none');
       bulkCard?.classList.add('d-none');
     } else {
@@ -135,11 +137,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         ? `Holiday: ${data.holidayReason}`
         : data.isFutureDate
           ? 'Future date attendance is not allowed'
-          : !data.withinTeacherWindow
-            ? 'Add/Edit locked outside 9:00 AM – 4:00 PM IST'
-            : data.isReadOnly
-              ? `Only allotted Class Teacher (${data.section.classTeacherName || 'None'}) can submit`
-              : `${notMarked} Not Marked • Allotted Class Teacher can submit`;
+          : data.isPastDate
+            ? 'Past date attendance is read-only (contact HOD for corrections)'
+            : !data.withinTeacherWindow
+              ? 'Add/Edit locked outside 9:00 AM – 4:00 PM IST'
+              : data.isReadOnly
+                ? `Only allotted Class Teacher (${data.section.classTeacherName || 'None'}) can submit`
+                : `${notMarked} Not Marked • Allotted Class Teacher can submit`;
       submitControls.classList.toggle('d-none', Boolean(data.isReadOnly));
       bulkCard?.classList.toggle('d-none', Boolean(data.isReadOnly));
       if (submitBtn) submitBtn.disabled = notMarked > 0 || state.draftRecords.length === 0;
@@ -201,6 +205,20 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   document.getElementById('loadSectionBtn').addEventListener('click', loadSectionAttendance);
+  document.getElementById('tExportDayExcelBtn')?.addEventListener('click', () => {
+    const sectionCode = document.getElementById('teacherSectionSelect').value;
+    const date = document.getElementById('teacherDateInput').value;
+    if (!sectionCode) {
+      showToast('No allotted section selected.', 'warning');
+      return;
+    }
+    if (!date) {
+      showToast('Select a date first.', 'warning');
+      return;
+    }
+    const params = new URLSearchParams({ sectionCode, date });
+    window.location.href = `/api/attendance/section/export/excel?${params.toString()}`;
+  });
   document.getElementById('tRosterSearch')?.addEventListener('input', renderSectionTable);
 
   document.getElementById('teacherRosterBody').addEventListener('click', (e) => {
@@ -257,7 +275,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           selectedStatus,
         },
       });
-      const rolls = res.data.generatedRollNumbers || [];
+      const rolls = res.data.enteredRollNumbers || res.data.generatedRollNumbers || [];
       document.getElementById('tGeneratedCount').textContent = rolls.length;
       document.getElementById('tGeneratedChips').innerHTML = rolls
         .map((r) => `<span class="roll-chip">${escapeHtml(r)}</span>`)
@@ -679,7 +697,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    if (['#II-A', '#II-B', '#II-C', '#III-A', '#III-B', '#III-C'].includes(hash)) {
+    if (['#II-A', '#II-B', '#II-C', '#III-A', '#III-B', '#III-C', '#IV-A', '#IV-B', '#IV-C'].includes(hash)) {
       const secCode = hash.slice(1);
       const tabBtn = document.querySelector('button[data-bs-target="#sectionTab"]');
       if (tabBtn) bootstrap.Tab.getOrCreateInstance(tabBtn).show();

@@ -84,8 +84,42 @@ async function changeUserPassword(userId, currentPassword, newPassword) {
   };
 }
 
+async function changeUserUsername(userId, newUsername, currentPassword) {
+  const user = await User.findById(userId).select('+password');
+  if (!user) {
+    throw new AppError('User not found.', 404);
+  }
+  if (![ROLES.TEACHER, ROLES.HOD, ROLES.ADMIN].includes(user.role)) {
+    throw new AppError('Only Teacher, HOD, or Admin accounts can change their username.', 403);
+  }
+
+  const isMatch = await user.comparePassword(currentPassword);
+  if (!isMatch) {
+    throw new AppError('Current password is incorrect.', 400);
+  }
+
+  const normalizedUsername = String(newUsername || '').trim().toLowerCase();
+  if (!/^[a-z0-9._-]{3,40}$/.test(normalizedUsername)) {
+    throw new AppError(
+      'Username must be 3-40 characters and contain only lowercase letters, numbers, ., _, -.',
+      400
+    );
+  }
+
+  const dup = await User.findOne({ username: normalizedUsername, _id: { $ne: user._id } }).lean();
+  if (dup) {
+    throw new AppError(`Username "${normalizedUsername}" is already in use.`, 409);
+  }
+
+  user.username = normalizedUsername;
+  await user.save();
+
+  return { user: user.toSafeJSON() };
+}
+
 module.exports = {
   signToken,
   loginUser,
   changeUserPassword,
+  changeUserUsername,
 };

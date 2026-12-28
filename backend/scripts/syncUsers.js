@@ -8,11 +8,10 @@ async function syncUsers() {
 
   const del = await User.deleteMany({
     username: {
-      $in: ['teacher1', 'cr_3a', 'gr_3a', 'cr_3b', 'gr_3b', 'cr_3c', 'gr_3c'],
+      $in: ['teacher1', 'ramesh', 'sravanti', 'seshu', 'cr_3a', 'gr_3a', 'cr_3b', 'gr_3b', 'cr_3c', 'gr_3c'],
     },
   });
 
-  await User.updateOne({ username: 'seshu' }, { $set: { name: 'Seshu Mam' } });
   await User.updateOne({ username: 'hod' }, { $set: { name: 'HOD Mam' } });
   await Section.updateMany({}, { $set: { classTeacher: null, classTeacherName: null } });
 

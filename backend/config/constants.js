@@ -12,11 +12,13 @@ const ALL_ROLES = Object.freeze(Object.values(ROLES));
 const YEARS = Object.freeze({
   II: 'II',
   III: 'III',
+  IV: 'IV',
 });
 
 const YEAR_PREFIX_MAP = Object.freeze({
   II: '25A31A43',
   III: '24A31A43',
+  IV: '23A31A43',
 });
 
 const SECTION_LETTERS = Object.freeze(['A', 'B', 'C']);
@@ -41,9 +43,9 @@ const ATTENDANCE_STATUS = Object.freeze({
 });
 
 const DEFAULT_SESSION = 'DAILY';
-const DEPARTMENT_NAME = 'Department of Artificial Intelligence (II & III Year)';
+const DEPARTMENT_NAME = 'Department of Artificial Intelligence (II, III & IV Year)';
 const SECTION_CAPACITY = 72;
-const TOTAL_DEPARTMENT_STRENGTH = 432;
+const TOTAL_DEPARTMENT_STRENGTH = 643;
 const IST_TIMEZONE = 'Asia/Kolkata';
 
 module.exports = {

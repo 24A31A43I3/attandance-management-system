@@ -3,7 +3,7 @@ const Attendance = require('../models/Attendance');
 const { DEFAULT_SESSION } = require('../config/constants');
 const { getTodayIST } = require('../utils/dateUtils');
 const { getDepartmentOverview } = require('./hodService');
-const { getSectionCumulativeSummary } = require('./attendanceService');
+const { getSectionCumulativeSummary, getSectionAttendance } = require('./attendanceService');
 
 function escapeCsvCell(val) {
   const str = val === null || val === undefined ? '' : String(val);
@@ -186,8 +186,76 @@ async function generateSectionSummaryExcel({ user, sectionCode, startDate, endDa
   return Buffer.from(buffer);
 }
 
+async function generateSectionDayExcel({ user, sectionCode, date, session = DEFAULT_SESSION }) {
+  const data = await getSectionAttendance({
+    user,
+    sectionCode,
+    date,
+    session,
+  });
+
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet(`${data.section.code} (${data.date})`);
+
+  sheet.columns = [
+    { header: 'S.No', key: 'sno', width: 8 },
+    { header: 'Roll No', key: 'rollNumber', width: 16 },
+    { header: 'Name', key: 'name', width: 32 },
+    { header: 'Status', key: 'status', width: 14 },
+  ];
+
+  sheet.getRow(1).font = { bold: true };
+
+  data.records.forEach((rec, index) => {
+    const rawStatus = String(rec.status || 'NOT_MARKED').toUpperCase();
+    const label =
+      rawStatus === 'PRESENT' ? 'Present' : rawStatus === 'ABSENT' ? 'Absent' : 'Not Marked';
+
+    const row = sheet.addRow({
+      sno: index + 1,
+      rollNumber: rec.rollNumber,
+      name: rec.name || '-',
+      status: label,
+    });
+
+    const statusCell = row.getCell('status');
+    statusCell.alignment = { horizontal: 'center', vertical: 'middle' };
+
+    if (rawStatus === 'PRESENT') {
+      statusCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFD1E7DD' },
+      };
+      statusCell.font = { bold: true, color: { argb: 'FF0F5132' } };
+    } else if (rawStatus === 'ABSENT') {
+      statusCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFF8D7DA' },
+      };
+      statusCell.font = { bold: true, color: { argb: 'FF842029' } };
+    } else {
+      statusCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FFFFF3CD' },
+      };
+      statusCell.font = { bold: true, color: { argb: 'FF664D03' } };
+    }
+  });
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return {
+    buffer: Buffer.from(buffer),
+    sectionCode: data.section.code,
+    date: data.date,
+  };
+}
+
 module.exports = {
   generateCSVReport,
   generateExcelReport,
   generateSectionSummaryExcel,
+  generateSectionDayExcel,
 };

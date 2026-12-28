@@ -17,5 +17,6 @@ router.patch(
   validateRequest,
   authController.changePassword
 );
+router.patch('/change-username', protect, authController.changeUsername);
 
 module.exports = router;

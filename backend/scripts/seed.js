@@ -128,6 +128,46 @@ function buildThirdYearStudents() {
   };
 }
 
+function buildFourthYearStudents() {
+  const regularSuffixes = [];
+  for (let i = 1; i <= 99; i += 1) {
+    regularSuffixes.push(String(i).padStart(2, '0'));
+  }
+  for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) {
+    for (let d = 0; d <= 9; d += 1) {
+      regularSuffixes.push(`${ch}${d}`);
+    }
+  }
+  for (let d = 0; d <= 5; d += 1) {
+    regularSuffixes.push(`J${d}`);
+  }
+
+  const ivAReg = regularSuffixes.slice(0, 65);
+  const ivBReg = regularSuffixes.slice(65, 129).filter((s) => s !== 'C2');
+  const ivCReg = regularSuffixes.slice(129).filter((s) => s !== 'F5' && s !== 'J1');
+
+  const lateralRollNumbers = [];
+  for (let i = 1; i <= 19; i += 1) {
+    const suf = String(i).padStart(2, '0');
+    lateralRollNumbers.push({ rollNumber: `24A35A43${suf}`, suffix: suf });
+  }
+
+  return {
+    'IV-A': [
+      ...ivAReg.map((suf) => ({ rollNumber: `23A31A43${suf}`, suffix: suf })),
+      ...lateralRollNumbers.slice(0, 7),
+    ],
+    'IV-B': [
+      ...ivBReg.map((suf) => ({ rollNumber: `23A31A43${suf}`, suffix: suf })),
+      ...lateralRollNumbers.slice(7, 13),
+    ],
+    'IV-C': [
+      ...ivCReg.map((suf) => ({ rollNumber: `23A31A43${suf}`, suffix: suf })),
+      ...lateralRollNumbers.slice(13, 19),
+    ],
+  };
+}
+
 /**
  * Generates 72 unique 2-character alphanumeric suffixes per section for II & IV Year
  * until their actual college roll lists are imported.
@@ -192,6 +232,7 @@ async function seedStudents(sections) {
   const allStudentsMap = {
     ...buildSecondYearStudents(),
     ...buildThirdYearStudents(),
+    ...buildFourthYearStudents(),
   };
   let insertedTotal = 0;
 
@@ -209,7 +250,7 @@ async function seedStudents(sections) {
         year: sec.year,
         section: sec._id,
         sectionCode: sec.code,
-        name: namesMap[item.rollNumber] || `AI ${sec.code} Student #${String(idx + 1).padStart(2, '0')}`,
+        name: item.name || namesMap[item.rollNumber] || `AI ${sec.code} Student #${String(idx + 1).padStart(2, '0')}`,
         email: `${item.rollNumber.toLowerCase()}@pragati.ac.in`,
         isActive: true,
       }));
@@ -239,31 +280,36 @@ async function seedDefaultUsers() {
       role: ROLES.HOD,
       assignedSection: null,
     },
-    {
-      name: 'Ramesh Sir',
-      username: 'ramesh',
-      email: 'ramesh@aidept.edu',
-      password: defaultPassword,
-      role: ROLES.TEACHER,
-      assignedSection: null,
-    },
-    {
-      name: 'Sravanti Mam',
-      username: 'sravanti',
-      email: 'sravanti@aidept.edu',
-      password: defaultPassword,
-      role: ROLES.TEACHER,
-      assignedSection: null,
-    },
-    {
-      name: 'Seshu Mam',
-      username: 'seshu',
-      email: 'seshu@aidept.edu',
-      password: defaultPassword,
-      role: ROLES.TEACHER,
-      assignedSection: null,
-    },
   ];
+
+  if (process.env.NODE_ENV === 'test') {
+    defaultUsers.push(
+      {
+        name: 'Test Teacher 1',
+        username: 'teacher1',
+        email: 'teacher1@aidept.edu',
+        password: defaultPassword,
+        role: ROLES.TEACHER,
+        assignedSection: null,
+      },
+      {
+        name: 'Test Teacher 2',
+        username: 'teacher2',
+        email: 'teacher2@aidept.edu',
+        password: defaultPassword,
+        role: ROLES.TEACHER,
+        assignedSection: null,
+      },
+      {
+        name: 'Test Teacher 3',
+        username: 'teacher3',
+        email: 'teacher3@aidept.edu',
+        password: defaultPassword,
+        role: ROLES.TEACHER,
+        assignedSection: null,
+      }
+    );
+  }
 
   for (const u of defaultUsers) {
     const exists = await User.findOne({ username: u.username });
@@ -350,5 +396,6 @@ module.exports = {
   seedDefaultUsers,
   buildSecondYearStudents,
   buildThirdYearStudents,
+  buildFourthYearStudents,
   generateSuffixesForSection,
 };

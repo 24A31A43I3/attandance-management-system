@@ -242,7 +242,7 @@ async function resetStudentPassword(req, res, next) {
     const result = await hodService.resetStudentPasswordToDefault(req.params.rollNumber);
     res.status(200).json({
       success: true,
-      message: `Password for ${result.rollNumber} (${result.name}) reset to pec@123.`,
+      message: `Password for ${result.rollNumber} (${result.name}) reset to default student password.`,
       data: result,
     });
   } catch (err) {
@@ -257,6 +257,40 @@ async function updateStaffPassword(req, res, next) {
       success: true,
       message: `Password updated for ${user.name} (${user.role}).`,
       data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function updateStaffCredentials(req, res, next) {
+  try {
+    const user = await hodService.updateStaffCredentials(req.params.id, {
+      name: req.body.name,
+      email: req.body.email,
+      username: req.body.username,
+      newPassword: req.body.newPassword,
+    });
+    res.status(200).json({
+      success: true,
+      message: `Updated ${user.name} (${user.role}).`,
+      data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+async function deleteStaff(req, res, next) {
+  try {
+    const removed = await hodService.deleteStaffAccount(req.params.id);
+    const message = removed.revertedToStudent
+      ? `Removed ${removed.previousRole} access for ${removed.name}. Account reverted to STUDENT with default password.`
+      : `Deleted ${removed.name} (${removed.role}).`;
+    res.status(200).json({
+      success: true,
+      message,
+      data: removed,
     });
   } catch (err) {
     next(err);
@@ -280,4 +314,6 @@ module.exports = {
   deleteHoliday,
   resetStudentPassword,
   updateStaffPassword,
+  updateStaffCredentials,
+  deleteStaff,
 };

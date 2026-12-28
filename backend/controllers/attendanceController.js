@@ -1,6 +1,7 @@
 const { ROLES } = require('../config/constants');
 const attendanceService = require('../services/attendanceService');
 const reportService = require('../services/reportService');
+const { getTodayIST } = require('../utils/dateUtils');
 
 async function previewSuffixes(req, res, next) {
   try {
@@ -183,6 +184,32 @@ async function exportSectionSummaryExcel(req, res, next) {
   }
 }
 
+async function exportSectionDayExcel(req, res, next) {
+  try {
+    const sectionCode = String(req.query.sectionCode || '').trim().toUpperCase();
+    const date = req.query.date || getTodayIST();
+    const { buffer, sectionCode: resolvedCode, date: resolvedDate } =
+      await reportService.generateSectionDayExcel({
+        user: req.user,
+        sectionCode,
+        date,
+        session: req.query.session,
+      });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${resolvedCode}-attendance-${resolvedDate}.xlsx"`
+    );
+    res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   previewSuffixes,
   submitAttendance,
@@ -193,4 +220,5 @@ module.exports = {
   getAuditLogs,
   getSectionCumulativeSummary,
   exportSectionSummaryExcel,
+  exportSectionDayExcel,
 };

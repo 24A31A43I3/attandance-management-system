@@ -13,5 +13,6 @@ router.use(protect, authorizeRoles(ROLES.ADMIN));
 router.get('/', userController.listUsers);
 router.post('/', createUserValidator, validateRequest, userController.createUser);
 router.patch('/:id', updateUserValidator, validateRequest, userController.updateUser);
+router.delete('/:id', userController.deleteUser);
 
 module.exports = router;

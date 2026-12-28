@@ -1,7 +1,7 @@
 const env = require('../config/env');
 const Student = require('../models/Student');
 const { ROLES } = require('../config/constants');
-const { loginUser, changeUserPassword } = require('../services/authService');
+const { loginUser, changeUserPassword, changeUserUsername } = require('../services/authService');
 
 function setAuthCookie(res, token) {
   res.cookie(env.jwtCookieName, token, {
@@ -84,9 +84,24 @@ async function changePassword(req, res, next) {
   }
 }
 
+async function changeUsername(req, res, next) {
+  try {
+    const { newUsername, currentPassword } = req.body;
+    const { user } = await changeUserUsername(req.user._id, newUsername, currentPassword);
+    res.status(200).json({
+      success: true,
+      message: 'Username updated successfully',
+      data: { user },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   login,
   logout,
   getMe,
   changePassword,
+  changeUsername,
 };

@@ -209,6 +209,13 @@ async function submitSectionAttendance({
   assertNoFutureDate(attendanceDate);
   assertTeacherEditWindow(user);
 
+  if (user.role === ROLES.TEACHER && attendanceDate !== getTodayIST()) {
+    throw new AppError(
+      'Teachers can only submit attendance for today. Past dates are read-only.',
+      403
+    );
+  }
+
   const dayStatus = await checkDayWorkingStatus(attendanceDate);
   if (!dayStatus.isWorkingDay) {
     throw new AppError(
@@ -388,15 +395,24 @@ async function getSectionAttendance({ user, sectionCode, date, session = DEFAULT
 
   const withinTeacherWindow = isWithinTeacherAttendanceWindow();
   const isFutureDate = isFutureDateIST(attendanceDate);
+  const isPastDate = attendanceDate < getTodayIST();
   const dayStatus = await checkDayWorkingStatus(attendanceDate);
   const canEdit =
     user && user.role === ROLES.TEACHER
-      ? isUserAllottedClassTeacher(user, section) && withinTeacherWindow && !isFutureDate && dayStatus.isWorkingDay
+      ? isUserAllottedClassTeacher(user, section) &&
+        withinTeacherWindow &&
+        !isFutureDate &&
+        !isPastDate &&
+        dayStatus.isWorkingDay
       : false;
   const isReadOnly =
     user &&
     user.role === ROLES.TEACHER &&
-    (!isUserAllottedClassTeacher(user, section) || !withinTeacherWindow || isFutureDate || !dayStatus.isWorkingDay);
+    (!isUserAllottedClassTeacher(user, section) ||
+      !withinTeacherWindow ||
+      isFutureDate ||
+      isPastDate ||
+      !dayStatus.isWorkingDay);
 
   const rows = students.map((student) => {
     const rec = recordByStudentId.get(student._id.toString());
@@ -452,6 +468,7 @@ async function getSectionAttendance({ user, sectionCode, date, session = DEFAULT
     isReadOnly: Boolean(isReadOnly),
     withinTeacherWindow,
     isFutureDate,
+    isPastDate,
     isHoliday: dayStatus.isHoliday,
     holidayReason: dayStatus.reason,
     allowDevResubmission: env.allowDevResubmission,
@@ -507,6 +524,12 @@ async function correctAttendanceRecord({ user, attendanceId, newStatus, reason }
   if (user.role === ROLES.TEACHER) {
     assertTeacherAllottedToSection(user, section);
     assertTeacherEditWindow(user);
+    if (existing.date !== getTodayIST()) {
+      throw new AppError(
+        "Teachers cannot modify previous dates attendance. Only today's attendance can be modified (contact HOD for past corrections).",
+        403
+      );
+    }
   }
   assertNoFutureDate(existing.date);
 
@@ -776,6 +799,13 @@ async function crGrOneTimeEditAttendance({
   const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
   assertNoFutureDate(attendanceDate);
   assertTeacherEditWindow(user);
+
+  if (user.role === ROLES.TEACHER && attendanceDate !== getTodayIST()) {
+    throw new AppError(
+      'Teachers can only submit attendance for today. Past dates are read-only.',
+      403
+    );
+  }
 
   const dayStatus = await checkDayWorkingStatus(attendanceDate);
   if (!dayStatus.isWorkingDay) {

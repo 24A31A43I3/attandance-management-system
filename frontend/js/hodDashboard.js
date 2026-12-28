@@ -40,23 +40,44 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderSectionCardsHtml(sectionsList) {
+    const yearThemeMap = {
+      II: {
+        hex: '#198754',
+        badgeStyle: 'background-color: #198754; color: #fff;',
+        pillStyle: 'background-color: rgba(25, 135, 84, 0.12); border: 1px solid rgba(25, 135, 84, 0.35); color: #198754;',
+      },
+      III: {
+        hex: '#0d6efd',
+        badgeStyle: 'background-color: #0d6efd; color: #fff;',
+        pillStyle: 'background-color: rgba(13, 110, 253, 0.12); border: 1px solid rgba(13, 110, 253, 0.35); color: #0d6efd;',
+      },
+      IV: {
+        hex: '#6f42c1',
+        badgeStyle: 'background-color: #6f42c1; color: #fff;',
+        pillStyle: 'background-color: rgba(111, 66, 193, 0.12); border: 1px solid rgba(111, 66, 193, 0.35); color: #6f42c1;',
+      },
+    };
+
     return sectionsList
-      .map(
-        (sec) => `
+      .map((sec) => {
+        const theme = yearThemeMap[sec.year] || yearThemeMap.II;
+        return `
         <div class="col-md-4 col-sm-6">
-          <div class="card section-card-clickable h-100" data-section="${escapeHtml(sec.code)}">
-            <div class="card-body">
+          <div class="card section-card-clickable h-100" data-section="${escapeHtml(sec.code)}" style="border-top: 3px solid ${theme.hex};">
+            <div class="card-body p-3">
               <div class="d-flex justify-content-between align-items-center mb-2">
-                <h5 class="fw-bold mb-0">${escapeHtml(sec.code)}</h5>
+                <h5 class="fw-bold mb-0" style="color: ${theme.hex};">${escapeHtml(sec.code)}</h5>
                 ${
                   sec.isFinalized
-                    ? `<span class="badge text-bg-success">${sec.attendancePercentage}%</span>`
+                    ? `<span class="badge" style="${theme.badgeStyle}">${sec.attendancePercentage}%</span>`
                     : '<span class="badge text-bg-warning">Pending</span>'
                 }
               </div>
-              <div class="small text-muted mb-2">Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` &bull; Class Teacher: <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}</div>
+              <div class="small text-muted text-truncate mb-2" title="Strength: ${sec.totalStudents} Students${sec.classTeacherName ? ` • Class Teacher: ${escapeHtml(sec.classTeacherName)}` : ''}">
+                Strength: ${sec.totalStudents}${sec.classTeacherName ? ` &bull; <strong>${escapeHtml(sec.classTeacherName)}</strong>` : ''}
+              </div>
               <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 my-2">
-                <div class="px-2 py-1 rounded-2 bg-success bg-opacity-10 border border-success border-opacity-25 text-success d-inline-flex align-items-baseline gap-1">
+                <div class="px-2 py-1 rounded-2 d-inline-flex align-items-baseline gap-1" style="${theme.pillStyle}">
                   <span class="small fw-semibold">Present:</span>
                   <span class="fs-5 fw-bold lh-1">${sec.presentCount}</span>
                 </div>
@@ -65,19 +86,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                   <span class="text-muted">Not Marked: ${sec.notMarkedCount}</span>
                 </div>
               </div>
-              <div class="small text-muted mt-2 border-top pt-2">
-                ${
-                  sec.submittedByName
-                    ? `Submitted by ${escapeHtml(sec.submittedByName)} (${escapeHtml(sec.submittedByRole)})`
-                    : 'Not submitted yet'
-                }
+              <div class="d-flex justify-content-between align-items-center gap-2 small text-muted mt-2 pt-2 border-top">
+                <span class="text-truncate" title="${sec.submittedByName ? `Submitted by ${escapeHtml(sec.submittedByName)} (${escapeHtml(sec.submittedByRole)})` : 'Not submitted yet'}">
+                  ${
+                    sec.submittedByName
+                      ? `Submitted by ${escapeHtml(sec.submittedByName)}`
+                      : 'Not submitted yet'
+                  }
+                </span>
+                <span class="text-primary text-nowrap"><i class="bi bi-eye me-1"></i>Absentees</span>
               </div>
-              <div class="small text-primary mt-2"><i class="bi bi-eye me-1"></i> Click to view absent list</div>
             </div>
           </div>
         </div>
-      `
-      )
+      `;
+      })
       .join('');
   }
 
@@ -151,6 +174,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       const secondYearSections = allSections.filter((s) => s.year === 'II');
       const thirdYearSections = allSections.filter((s) => s.year === 'III');
+      const fourthYearSections = allSections.filter((s) => s.year === 'IV');
 
       const iiTotal = secondYearSections.reduce((acc, s) => acc + s.totalStudents, 0);
       const iiPres = secondYearSections.reduce((acc, s) => acc + s.presentCount, 0);
@@ -164,6 +188,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       const iiiFin = thirdYearSections.filter((s) => s.isFinalized).length;
       const iiiPct = iiiTotal > 0 ? Number(((iiiPres / iiiTotal) * 100).toFixed(2)) : 0;
 
+      const ivTotal = fourthYearSections.reduce((acc, s) => acc + s.totalStudents, 0);
+      const ivPres = fourthYearSections.reduce((acc, s) => acc + s.presentCount, 0);
+      const ivAbs = fourthYearSections.reduce((acc, s) => acc + s.absentCount, 0);
+      const ivFin = fourthYearSections.filter((s) => s.isFinalized).length;
+      const ivPct = ivTotal > 0 ? Number(((ivPres / ivTotal) * 100).toFixed(2)) : 0;
+
       document.getElementById('hodDeptStrength').textContent = department.totalDepartmentStrength;
       document.getElementById('hodSecondYearPresent').innerHTML = `${iiPres} <span class="fs-6 fw-normal text-muted">/ ${iiTotal}</span>`;
       document.getElementById('hodSecondYearPct').textContent = `${iiPct}%`;
@@ -171,9 +201,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       document.getElementById('hodThirdYearPresent').innerHTML = `${iiiPres} <span class="fs-6 fw-normal text-muted">/ ${iiiTotal}</span>`;
       document.getElementById('hodThirdYearPct').textContent = `${iiiPct}%`;
       document.getElementById('hodThirdYearMeta').textContent = `${iiiFin} / ${thirdYearSections.length} finalized • Absent: ${iiiAbs}`;
-      document.getElementById('hodFourthYearPresent').innerHTML = `0 <span class="fs-6 fw-normal text-muted">/ 216</span>`;
-      document.getElementById('hodFourthYearPct').textContent = '0%';
-      document.getElementById('hodFourthYearMeta').textContent = 'Not yet enrolled';
+      document.getElementById('hodFourthYearPresent').innerHTML = `${ivPres} <span class="fs-6 fw-normal text-muted">/ ${ivTotal}</span>`;
+      document.getElementById('hodFourthYearPct').textContent = `${ivPct}%`;
+      document.getElementById('hodFourthYearMeta').textContent = `${ivFin} / ${fourthYearSections.length} finalized • Absent: ${ivAbs}`;
 
       const renderSectionBlock = (sec) => `
         <div class="col-lg-3 col-md-6">
@@ -232,7 +262,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         <div class="col-12">
           <div class="card border-dark border-opacity-25 bg-light">
             <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div class="fw-bold text-dark">Department Total (II &amp; III Year): <span class="text-primary">${summaryDept.presentCount} / ${summaryDept.totalDepartmentStrength}</span> Present</div>
+              <div class="fw-bold text-dark">Department Total (II, III &amp; IV Year): <span class="text-primary">${summaryDept.presentCount} / ${summaryDept.totalDepartmentStrength}</span> Present</div>
               <div class="d-flex gap-3 small">
                 <span class="text-danger fw-semibold">Absent: ${summaryDept.absentCount}</span>
                 <span class="text-muted">Finalized: ${summaryDept.finalizedSectionsCount}/${summaryDept.totalSectionsCount}</span>
@@ -250,6 +280,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           renderYearTotalBlock('II Year', secondYearSections) +
           thirdYearSections.map(renderSectionBlock).join('') +
           renderYearTotalBlock('III Year', thirdYearSections) +
+          fourthYearSections.map(renderSectionBlock).join('') +
+          renderYearTotalBlock('IV Year', fourthYearSections) +
           deptTotalHtml;
       }
 
@@ -604,9 +636,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const yearSectionsMap = {
       II: ['II-A', 'II-B', 'II-C'],
       III: ['III-A', 'III-B', 'III-C'],
+      IV: ['IV-A', 'IV-B', 'IV-C'],
     };
-    const allowedSections = year ? (yearSectionsMap[year] || []) : ['II-A', 'II-B', 'II-C', 'III-A', 'III-B', 'III-C'];
-    const allLabel = year ? `All ${year} Year Sections` : 'All 6 Sections';
+    const allowedSections = year
+      ? (yearSectionsMap[year] || [])
+      : ['II-A', 'II-B', 'II-C', 'III-A', 'III-B', 'III-C', 'IV-A', 'IV-B', 'IV-C'];
+    const allLabel = year ? `All ${year} Year Sections` : 'All 9 Sections';
 
     sectionSelect.innerHTML = [
       `<option value="">${allLabel}</option>`,
@@ -733,14 +768,17 @@ document.addEventListener('DOMContentLoaded', async () => {
           <td class="font-monospace small">${escapeHtml(u.username)}</td>
           <td class="small">${escapeHtml(u.email)}</td>
           <td><span class="badge text-bg-primary">${escapeHtml(u.role)}</span></td>
-          <td>${u.assignedSection ? escapeHtml(u.assignedSection) : 'All'}</td>
+          <td>${escapeHtml(u.displaySection || u.assignedSection || 'Not Allotted')}</td>
           <td>${u.isActive ? '<span class="badge text-bg-success">Active</span>' : '<span class="badge text-bg-secondary">Inactive</span>'}</td>
           <td class="text-end text-nowrap">
-            <button class="btn btn-sm btn-outline-warning me-1 change-staff-pwd-btn" data-id="${u._id}" data-name="${escapeHtml(u.name)}" data-role="${escapeHtml(u.role)}" title="Change Password">
-              <i class="bi bi-key"></i> Password
+            <button class="btn btn-sm btn-outline-primary me-1 change-staff-pwd-btn" data-id="${u._id}" data-name="${escapeHtml(u.name)}" data-email="${escapeHtml(u.email)}" data-username="${escapeHtml(u.username)}" data-role="${escapeHtml(u.role)}" title="Edit Name, Email, Username & Password">
+              <i class="bi bi-pencil"></i> Edit
             </button>
-            <button class="btn btn-sm ${u.isActive ? 'btn-outline-danger' : 'btn-outline-success'} toggle-staff-btn" data-id="${u._id}" data-active="${u.isActive}">
+            <button class="btn btn-sm ${u.isActive ? 'btn-outline-warning' : 'btn-outline-success'} me-1 toggle-staff-btn" data-id="${u._id}" data-active="${u.isActive}">
               ${u.isActive ? 'Deactivate' : 'Activate'}
+            </button>
+            <button class="btn btn-sm btn-outline-danger delete-staff-btn" data-id="${u._id}" data-name="${escapeHtml(u.name)}" data-role="${escapeHtml(u.role)}" title="Delete Account">
+              <i class="bi bi-trash"></i>
             </button>
           </td>
         </tr>
@@ -800,27 +838,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  const hodStaffCredsModalEl = document.getElementById('hodStaffCredsModal');
+  const hodStaffCredsModal = hodStaffCredsModalEl ? new bootstrap.Modal(hodStaffCredsModalEl) : null;
+
   document.getElementById('hodStaffTableBody').addEventListener('click', async (e) => {
     const pwdBtn = e.target.closest('.change-staff-pwd-btn');
     if (pwdBtn) {
-      const id = pwdBtn.getAttribute('data-id');
-      const name = pwdBtn.getAttribute('data-name') || 'Staff';
-      const role = pwdBtn.getAttribute('data-role') || '';
-      const newPassword = prompt(`Enter new password for ${name} (${role}) (minimum 8 characters):`);
-      if (newPassword === null) return;
-      if (newPassword.length < 8) {
-        showToast('Password must be at least 8 characters.', 'warning');
-        return;
-      }
+      document.getElementById('hodCredUserId').value = pwdBtn.getAttribute('data-id');
+      document.getElementById('hodCredNameLabel').textContent = pwdBtn.getAttribute('data-name') || 'Staff';
+      document.getElementById('hodCredRoleLabel').textContent = pwdBtn.getAttribute('data-role') || '';
+      document.getElementById('hodCredName').value = pwdBtn.getAttribute('data-name') || '';
+      document.getElementById('hodCredEmail').value = pwdBtn.getAttribute('data-email') || '';
+      document.getElementById('hodCredUsername').value = pwdBtn.getAttribute('data-username') || '';
+      document.getElementById('hodCredNewPassword').value = '';
+      hodStaffCredsModal?.show();
+      return;
+    }
+
+    const delBtn = e.target.closest('.delete-staff-btn');
+    if (delBtn) {
+      const id = delBtn.getAttribute('data-id');
+      const name = delBtn.getAttribute('data-name') || 'Staff';
+      const role = delBtn.getAttribute('data-role') || '';
+      const confirmMsg =
+        role === 'CR' || role === 'GR'
+          ? `Remove ${role} access for ${name}? They will only have Student access with the default student password.`
+          : `Permanently delete ${name} (${role})?`;
+      if (!confirm(confirmMsg)) return;
       try {
         setLoading(true);
-        const res = await apiRequest(`/hod/staff/${id}/password`, {
-          method: 'PATCH',
-          body: { newPassword },
-        });
-        showToast(res.message || 'Password updated successfully.', 'success');
+        const res = await apiRequest(`/hod/staff/${id}`, { method: 'DELETE' });
+        showToast(res.message || 'Account deleted.', 'success');
+        await loadStaffManagement();
       } catch (err) {
-        showToast(err.message || 'Failed to update password.', 'danger');
+        showToast(err.message || 'Delete failed.', 'danger');
       } finally {
         setLoading(false);
       }
@@ -841,6 +892,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       await loadStaffManagement();
     } catch (err) {
       showToast(err.message, 'danger');
+    } finally {
+      setLoading(false);
+    }
+  });
+
+  document.getElementById('hodStaffCredsForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('hodCredUserId').value;
+    const name = document.getElementById('hodCredName').value.trim();
+    const email = document.getElementById('hodCredEmail').value.trim().toLowerCase();
+    const username = document.getElementById('hodCredUsername').value.trim().toLowerCase();
+    const newPassword = document.getElementById('hodCredNewPassword').value;
+
+    if (newPassword && newPassword.length < 8) {
+      showToast('Password must be at least 8 characters.', 'warning');
+      return;
+    }
+
+    const payload = { name, email, username };
+    if (newPassword) payload.newPassword = newPassword;
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/hod/staff/${id}/credentials`, {
+        method: 'PATCH',
+        body: payload,
+      });
+      hodStaffCredsModal?.hide();
+      showToast(res.message || 'Staff details updated.', 'success');
+      await loadStaffManagement();
+    } catch (err) {
+      showToast(err.message || 'Failed to update staff details.', 'danger');
     } finally {
       setLoading(false);
     }
@@ -1141,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           </td>
           <td class="text-end text-nowrap">
             <button class="btn btn-sm btn-outline-primary ms-save-btn" data-id="${s._id}">Save</button>
-            <button class="btn btn-sm btn-outline-warning ms-1 ms-reset-pwd-btn" data-roll="${escapeHtml(s.rollNumber)}" data-name="${escapeHtml(s.name || s.rollNumber)}" title="Reset password to pec@123"><i class="bi bi-key"></i> Reset</button>
+            <button class="btn btn-sm btn-outline-warning ms-1 ms-reset-pwd-btn" data-roll="${escapeHtml(s.rollNumber)}" data-name="${escapeHtml(s.name || s.rollNumber)}" title="Reset to default student password"><i class="bi bi-key"></i> Reset</button>
           </td>
         </tr>
       `;
@@ -1164,13 +1247,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (resetBtn) {
       const roll = resetBtn.getAttribute('data-roll');
       const name = resetBtn.getAttribute('data-name') || roll;
-      if (!confirm(`Reset password for ${roll} (${name}) back to pec@123?`)) return;
+      if (!confirm(`Reset password for ${roll} (${name}) back to default student password?`)) return;
       try {
         setLoading(true);
         const res = await apiRequest(`/hod/students/${encodeURIComponent(roll)}/reset-password`, {
           method: 'PATCH',
         });
-        showToast(res.message || `Password for ${roll} reset to pec@123.`, 'success');
+        showToast(res.message || `Password for ${roll} reset to default.`, 'success');
       } catch (err) {
         showToast(err.message || 'Password reset failed.', 'danger');
       } finally {
