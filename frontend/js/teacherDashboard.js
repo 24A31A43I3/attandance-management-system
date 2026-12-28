@@ -157,9 +157,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         (rec.name || '').toLowerCase().includes(rosterQuery)
     );
 
+    const isMobile = window.innerWidth < 768;
+    const thead = document.getElementById('teacherRosterHead');
+    if (thead) {
+      thead.innerHTML = isMobile
+        ? `<tr>
+            <th>Suffix</th>
+            <th>Status</th>
+            <th>Action</th>
+            <th>Name</th>
+            <th>Roll Number</th>
+            <th>Origin / Audit</th>
+            <th>#</th>
+          </tr>`
+        : `<tr>
+            <th>#</th>
+            <th>Roll Number</th>
+            <th>Name</th>
+            <th>Status</th>
+            <th>Origin / Audit</th>
+            <th class="text-end">Action</th>
+          </tr>`;
+    }
+
     const tbody = document.getElementById('teacherRosterBody');
     if (visibleRecords.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No matching student found.</td></tr>';
+      tbody.innerHTML = `<tr><td colspan="${isMobile ? 7 : 6}" class="text-center py-4 text-muted">No matching student found.</td></tr>`;
       return;
     }
 
@@ -185,6 +208,21 @@ document.addEventListener('DOMContentLoaded', async () => {
                  <button class="btn ${rec.status === 'ABSENT' ? 'btn-danger' : 'btn-outline-danger'} draft-toggle" data-roll="${rec.rollNumber}" data-set="ABSENT">Absent</button>
                </div>`;
 
+        if (isMobile) {
+          const suffix = escapeHtml(rec.suffix || rec.rollNumber.slice(-2));
+          return `
+            <tr>
+              <td class="font-monospace fw-semibold">${suffix}</td>
+              <td>${renderStatusBadge(rec.status)}</td>
+              <td class="text-nowrap">${actionHtml}</td>
+              <td class="text-nowrap">${escapeHtml(rec.name || '-')}</td>
+              <td><span class="roll-chip">${escapeHtml(rec.rollNumber)}</span></td>
+              <td class="text-nowrap">${originHtml}</td>
+              <td class="text-muted small">${idx + 1}</td>
+            </tr>
+          `;
+        }
+
         return `
           <tr>
             <td class="text-muted small">${idx + 1}</td>
@@ -198,6 +236,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       })
       .join('');
   }
+
+  let lastTeacherMobileState = window.innerWidth < 768;
+  window.addEventListener('resize', () => {
+    const nowMobile = window.innerWidth < 768;
+    if (nowMobile !== lastTeacherMobileState) {
+      lastTeacherMobileState = nowMobile;
+      if (state.currentData) renderSectionTable();
+    }
+  });
 
   document.getElementById('teacherYearFilter').addEventListener('change', () => {
     populateSectionDropdown();
