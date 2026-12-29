@@ -25,6 +25,11 @@ router.get('/daily-report', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodControlle
 router.get('/attendance-records', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.getDayAttendanceRecords);
 router.get('/export/csv', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.exportCSV);
 router.get('/export/excel', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.exportExcel);
+router.get(
+  '/export/year-all-time/excel',
+  authorizeRoles(ROLES.HOD, ROLES.ADMIN),
+  hodController.exportYearAllTimeExcel
+);
 
 // HOD Staff, CR/GR by Roll No, and Class Teacher Allotment
 router.get('/staff', authorizeRoles(ROLES.HOD, ROLES.ADMIN), hodController.listStaff);

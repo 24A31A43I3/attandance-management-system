@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,6 +16,7 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="/css/styles.css" rel="stylesheet" />
 </head>
+
 <body>
   <div class="app-shell">
     <aside id="appSidebar" class="sidebar"></aside>
@@ -28,12 +30,14 @@
             </button>
           </li>
           <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#studentsTab" type="button" id="studentsTabBtn">
-              <i class="bi bi-mortarboard-fill me-1"></i> Registered Students (432)
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#studentsTab" type="button"
+              id="studentsTabBtn">
+              <i class="bi bi-mortarboard-fill me-1"></i> Registered Students (644)
             </button>
           </li>
           <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#adminComplaintsTab" type="button" id="adminComplaintsTabBtn">
+            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#adminComplaintsTab" type="button"
+              id="adminComplaintsTabBtn">
               <i class="bi bi-chat-left-text me-1"></i> Student Complaints
             </button>
           </li>
@@ -53,7 +57,8 @@
                   <option value="GR">GR</option>
                 </select>
               </div>
-              <button class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#createUserModal">
+              <button class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal"
+                data-bs-target="#createUserModal">
                 <i class="bi bi-person-plus me-1"></i> Create User Account
               </button>
             </div>
@@ -94,14 +99,17 @@
                   <option value="IV-B">IV-B</option>
                   <option value="IV-C">IV-C</option>
                 </select>
-                <input type="text" id="adminStudentSearch" class="form-control form-control-sm" placeholder="Search roll or name..." style="width: 200px;" />
+                <input type="text" id="adminStudentSearch" class="form-control form-control-sm"
+                  placeholder="Search roll or name..." style="width: 200px;" />
                 <button id="loadStudentsBtn" class="btn btn-sm btn-outline-primary">Search</button>
               </div>
               <div class="d-flex gap-2">
-                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#importStudentsModal">
+                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal"
+                  data-bs-target="#importStudentsModal">
                   <i class="bi bi-upload me-1"></i> Bulk Import
                 </button>
-                <button class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal" data-bs-target="#addStudentModal">
+                <button class="btn btn-sm btn-primary fw-semibold" data-bs-toggle="modal"
+                  data-bs-target="#addStudentModal">
                   <i class="bi bi-plus-lg me-1"></i> Register Student
                 </button>
               </div>
@@ -227,7 +235,8 @@
             </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">2-Character Suffix</label>
-              <input type="text" id="sSuffix" class="form-control text-uppercase font-monospace" maxlength="2" minlength="2" placeholder="e.g., D3 or 05" required />
+              <input type="text" id="sSuffix" class="form-control text-uppercase font-monospace" maxlength="2"
+                minlength="2" placeholder="e.g., D3 or 05" required />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">Student Name (Optional)</label>
@@ -254,7 +263,8 @@
           </div>
           <div class="modal-body">
             <p class="small text-muted">
-              Paste a JSON array of objects with <code>sectionCode</code>, <code>suffix</code>, and optional <code>name</code>.
+              Paste a JSON array of objects with <code>sectionCode</code>, <code>suffix</code>, and optional
+              <code>name</code>.
             </p>
             <textarea id="importJsonInput" class="form-control font-monospace small" rows="8" placeholder='[
   { "sectionCode": "III-A", "suffix": "E6", "name": "Jane Doe" }
@@ -293,12 +303,15 @@
             </div>
             <div class="mb-3">
               <label class="form-label fw-semibold">Username</label>
-              <input type="text" id="adminCredUsername" class="form-control font-monospace" minlength="3" maxlength="40" required />
+              <input type="text" id="adminCredUsername" class="form-control font-monospace" minlength="3" maxlength="40"
+                required />
               <div class="form-text">Lowercase letters, numbers, ., _, - (3-40 chars).</div>
             </div>
             <div class="mb-2">
-              <label class="form-label fw-semibold">New Password <span class="text-muted fw-normal">(Optional)</span></label>
-              <input type="password" id="adminCredNewPassword" class="form-control" minlength="8" placeholder="Leave blank to keep current password" />
+              <label class="form-label fw-semibold">New Password <span
+                  class="text-muted fw-normal">(Optional)</span></label>
+              <input type="password" id="adminCredNewPassword" class="form-control" minlength="8"
+                placeholder="Leave blank to keep current password" />
               <div class="form-text">Minimum 8 characters if changing password.</div>
             </div>
           </div>
@@ -318,4 +331,5 @@
   <script src="/js/complaintsPanel.js"></script>
   <script src="/js/adminDashboard.js"></script>
 </body>
+
 </html>

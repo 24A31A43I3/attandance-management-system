@@ -2,7 +2,7 @@ const ExcelJS = require('exceljs');
 const Student = require('../models/Student');
 const Section = require('../models/Section');
 const { ROLES } = require('../config/constants');
-const { buildFullRollNumber, normalizeSuffix } = require('../utils/rollNumberUtils');
+const { buildFullRollNumber, normalizeSuffix, sortSectionStudents } = require('../utils/rollNumberUtils');
 const { importStudentsBatch } = require('../services/studentImportService');
 const AppError = require('../utils/AppError');
 
@@ -72,7 +72,8 @@ async function buildStudentFilterAndList(req) {
     ];
   }
 
-  const students = await Student.find(filter).sort({ sectionCode: 1, rollNumber: 1 }).lean();
+  const rawStudents = await Student.find(filter).sort({ sectionCode: 1, rollNumber: 1 }).lean();
+  const students = sortSectionStudents(rawStudents);
   return { students, allottedSections };
 }
 

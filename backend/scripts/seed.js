@@ -124,6 +124,7 @@ function buildThirdYearStudents() {
         suffix: suf,
       })),
       ...lateralRollNumbers.slice(12, 18),
+      { rollNumber: '23A31A43J1', suffix: 'J1' },
     ],
   };
 }

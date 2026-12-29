@@ -58,7 +58,7 @@ const auditLogSchema = new mongoose.Schema(
     performedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      default: null,
     },
     performedByName: {
       type: String,
@@ -67,7 +67,7 @@ const auditLogSchema = new mongoose.Schema(
     performedByRole: {
       type: String,
       required: true,
-      enum: ALL_ROLES,
+      enum: [...ALL_ROLES, 'SYSTEM'],
     },
     reason: {
       type: String,

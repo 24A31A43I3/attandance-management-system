@@ -297,6 +297,30 @@ async function deleteStaff(req, res, next) {
   }
 }
 
+async function exportYearAllTimeExcel(req, res, next) {
+  try {
+    const { buffer, year } = await reportService.generateYearAllTimeExcel({
+      user: req.user,
+      year: req.query.year,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+      session: req.query.session,
+    });
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="CAI-${year}-Year-All-Time-Attendance.xlsx"`
+    );
+    res.status(200).send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getOverview,
   getSectionAbsentees,
@@ -304,6 +328,7 @@ module.exports = {
   getDayAttendanceRecords,
   exportCSV,
   exportExcel,
+  exportYearAllTimeExcel,
   listStaff,
   createTeacher,
   assignRepByRoll,

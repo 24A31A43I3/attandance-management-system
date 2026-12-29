@@ -428,7 +428,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  document.getElementById('hodDayRecordsTabBtn').addEventListener('click', loadDayRecords);
+  document.getElementById('hodDayRecordsTabBtn')?.addEventListener('click', loadDayRecords);
   document.getElementById('loadDayRecordsBtn').addEventListener('click', loadDayRecords);
 
   async function lookupRollHistory(roll) {
@@ -587,8 +587,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function loadDailyReport() {
     const startDate = document.getElementById('dailyStartDate').value;
     const endDate = document.getElementById('dailyEndDate').value;
-    const year = document.getElementById('hodYearFilter').value;
-    const sectionCode = document.getElementById('hodSectionFilter').value;
+    const year = document.getElementById('dailyYearFilter')?.value || '';
+    const sectionCode = document.getElementById('dailySectionFilter')?.value || '';
 
     const params = new URLSearchParams();
     if (startDate) params.set('startDate', startDate);
@@ -628,9 +628,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  function syncHodSectionFilterOptions() {
-    const year = document.getElementById('hodYearFilter').value;
-    const sectionSelect = document.getElementById('hodSectionFilter');
+  function populateSectionSelect(year, sectionSelect) {
+    if (!sectionSelect) return;
     const prevValue = sectionSelect.value;
 
     const yearSectionsMap = {
@@ -649,6 +648,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     ].join('');
 
     sectionSelect.value = allowedSections.includes(prevValue) ? prevValue : '';
+  }
+
+  function syncHodSectionFilterOptions() {
+    const year = document.getElementById('hodYearFilter').value;
+    const sectionSelect = document.getElementById('hodSectionFilter');
+    populateSectionSelect(year, sectionSelect);
   }
 
   document.getElementById('hodYearFilter').addEventListener('change', async () => {
@@ -703,7 +708,132 @@ document.addEventListener('DOMContentLoaded', async () => {
       await loadDailyReport();
     }
   });
-  document.getElementById('hodDailyTabBtn').addEventListener('click', loadDailyReport);
+  async function loadHodYearAllTimePreview() {
+    const container = document.getElementById('hodYearAllTimePreviewContainer');
+    if (!container) return;
+    const year = document.getElementById('hodYearExportSelect')?.value || 'III';
+    const startDate = document.getElementById('hodYearExportStart')?.value || '';
+    const endDate = document.getElementById('hodYearExportEnd')?.value || '';
+    const sectionCodes = ['A', 'B', 'C'].map((l) => `${year}-${l}`);
+
+    const formatDMY = (iso) => {
+      const [y, m, d] = String(iso || '').split('-');
+      return y && m && d ? `${d}/${m}/${y}` : iso;
+    };
+
+    try {
+      setLoading(true);
+      const responses = await Promise.all(
+        sectionCodes.map((sectionCode) => {
+          const params = new URLSearchParams({ sectionCode });
+          if (startDate) params.set('startDate', startDate);
+          if (endDate) params.set('endDate', endDate);
+          return apiRequest(`/attendance/section-summary?${params.toString()}`);
+        })
+      );
+
+      const tabsHtml = sectionCodes
+        .map(
+          (code, idx) => `
+          <li class="nav-item">
+            <button class="nav-link ${idx === 0 ? 'active' : ''} fw-semibold" data-bs-toggle="tab" data-bs-target="#hodYearPrev-${code}" type="button">
+              ${escapeHtml(code)}
+            </button>
+          </li>`
+        )
+        .join('');
+
+      const panesHtml = responses
+        .map((res, idx) => {
+          const code = sectionCodes[idx];
+          const data = res.data;
+          const workingDates = data.workingDates || [];
+          const records = data.records || [];
+
+          const dateHeaders = workingDates
+            .map((d) => `<th class="text-center text-nowrap">${escapeHtml(formatDMY(d))}</th>`)
+            .join('');
+
+          const rowsHtml =
+            records.length === 0
+              ? `<tr><td colspan="${6 + workingDates.length}" class="text-center py-4 text-muted">No students found.</td></tr>`
+              : records
+                  .map((rec, rIdx) => {
+                    const dateCells = workingDates
+                      .map((d) => {
+                        const st = rec.dailyStatuses ? rec.dailyStatuses[d] : null;
+                        if (st === 'PRESENT') {
+                          return '<td class="text-center"><span class="badge text-bg-success">P</span></td>';
+                        }
+                        if (st === 'ABSENT') {
+                          return '<td class="text-center"><span class="badge text-bg-danger">AB</span></td>';
+                        }
+                        return '<td class="text-center text-muted">-</td>';
+                      })
+                      .join('');
+                    return `
+                    <tr>
+                      <td class="text-muted small">${rIdx + 1}</td>
+                      <td><span class="roll-chip">${escapeHtml(rec.rollNumber)}</span></td>
+                      <td class="text-nowrap">${escapeHtml(rec.name || '-')}</td>
+                      ${dateCells}
+                      <td class="text-center fw-semibold text-nowrap">${rec.presentDays} / ${rec.totalDays}</td>
+                      <td class="text-center text-danger fw-semibold">${rec.absentDays}</td>
+                      <td class="text-center fw-bold">${rec.attendancePercentage}%</td>
+                    </tr>`;
+                  })
+                  .join('');
+
+          return `
+          <div class="tab-pane fade ${idx === 0 ? 'show active' : ''}" id="hodYearPrev-${code}">
+            <div class="card">
+              <div class="card-header bg-light fw-bold text-center">
+                CAI-${escapeHtml(code)} <span class="small fw-normal text-muted ms-2">(${workingDates.length} working day(s), ${records.length} students)</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>S.No</th>
+                      <th>Roll No</th>
+                      <th>Name</th>
+                      ${dateHeaders}
+                      <th class="text-center text-nowrap">Present / Working Days</th>
+                      <th class="text-center text-nowrap">Absent Days</th>
+                      <th class="text-center">Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>
+            </div>
+          </div>`;
+        })
+        .join('');
+
+      container.innerHTML = `
+        <ul class="nav nav-tabs mb-3">${tabsHtml}</ul>
+        <div class="tab-content">${panesHtml}</div>
+      `;
+    } catch (err) {
+      showToast(err.message || 'Failed to load year-wise preview.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodDailyTabBtn')?.addEventListener('click', loadDailyReport);
+  document.getElementById('hodYearPreviewApplyBtn')?.addEventListener('click', loadHodYearAllTimePreview);
+  document.getElementById('hodYearExportSelect')?.addEventListener('change', loadHodYearAllTimePreview);
+  document.getElementById('hodDownloadYearExcelBtn')?.addEventListener('click', () => {
+    const year = document.getElementById('hodYearExportSelect')?.value || 'III';
+    const startDate = document.getElementById('hodYearExportStart')?.value || '';
+    const endDate = document.getElementById('hodYearExportEnd')?.value || '';
+    const params = new URLSearchParams({ year });
+    if (startDate) params.set('startDate', startDate);
+    if (endDate) params.set('endDate', endDate);
+    window.location.href = `/api/hod/export/year-all-time/excel?${params.toString()}`;
+  });
 
   const hodComplaintsPanel = window.initComplaintsPanel
     ? window.initComplaintsPanel('hodComplaintsContainer')
@@ -711,7 +841,137 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('hodComplaintsTabBtn')?.addEventListener('click', () => {
     hodComplaintsPanel?.loadComplaints();
   });
+
+  async function loadHodAuditLogs() {
+    const year = document.getElementById('hodAuditYearFilter')?.value || '';
+    const sectionCode = document.getElementById('hodAuditSectionFilter')?.value || '';
+    const action = document.getElementById('hodAuditActionFilter')?.value || '';
+    const status = document.getElementById('hodAuditStatusFilter')?.value || '';
+    const performedByRole = document.getElementById('hodAuditRoleFilter')?.value || '';
+    const date = document.getElementById('hodAuditDateFilter')?.value || '';
+    const rollNumber = (document.getElementById('hodAuditRollFilter')?.value || '').trim().toUpperCase();
+
+    const params = new URLSearchParams({ limit: '500' });
+    if (year) params.set('year', year);
+    if (sectionCode) params.set('sectionCode', sectionCode);
+    if (action) params.set('action', action);
+    if (status) params.set('status', status);
+    if (performedByRole) params.set('performedByRole', performedByRole);
+    if (date) params.set('date', date);
+    if (rollNumber) params.set('rollNumber', rollNumber);
+
+    try {
+      setLoading(true);
+      const res = await apiRequest(`/attendance/audit-logs?${params.toString()}`);
+      const logs = res.data.logs || [];
+      const countEl = document.getElementById('hodAuditCountLabel');
+      if (countEl) countEl.textContent = `Showing ${logs.length} audit log(s)`;
+
+      const tbody = document.getElementById('hodAuditBody');
+      if (!tbody) return;
+      if (logs.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="8" class="text-center py-4 text-muted">No matching audit logs found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = logs
+        .map(
+          (log) => `
+          <tr>
+            <td class="small text-muted">${formatDateTimeIST(log.timestamp)}</td>
+            <td><span class="roll-chip">${escapeHtml(log.rollNumber)}</span></td>
+            <td>${escapeHtml(log.sectionCode)}</td>
+            <td class="small">${escapeHtml(log.date)}</td>
+            <td>
+              <span class="badge ${log.action === 'CORRECTION' ? 'text-bg-info text-dark' : 'text-bg-secondary'}">
+                ${log.action === 'CORRECTION' ? 'Modified' : 'Initial'}
+              </span>
+            </td>
+            <td class="text-nowrap">
+              ${
+                log.previousStatus
+                  ? `${renderStatusBadge(log.previousStatus)} <i class="bi bi-arrow-right mx-1"></i> `
+                  : ''
+              }
+              ${renderStatusBadge(log.newStatus)}
+            </td>
+            <td class="small">
+              <strong>${escapeHtml(log.performedByName)}</strong>
+              <span class="badge text-bg-light border text-dark ms-1">${escapeHtml(log.performedByRole)}</span>
+            </td>
+            <td class="small">${escapeHtml(log.reason || '-')}</td>
+          </tr>
+        `
+        )
+        .join('');
+    } catch (err) {
+      showToast(err.message || 'Failed to load audit logs.', 'danger');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  document.getElementById('hodAuditTabBtn')?.addEventListener('click', loadHodAuditLogs);
+  document.getElementById('hodLoadAuditBtn')?.addEventListener('click', loadHodAuditLogs);
+  [
+    'hodAuditYearFilter',
+    'hodAuditSectionFilter',
+    'hodAuditActionFilter',
+    'hodAuditStatusFilter',
+    'hodAuditRoleFilter',
+    'hodAuditDateFilter',
+  ].forEach((id) => {
+    document.getElementById(id)?.addEventListener('change', loadHodAuditLogs);
+  });
+  document.getElementById('hodClearAuditBtn')?.addEventListener('click', () => {
+    [
+      'hodAuditYearFilter',
+      'hodAuditSectionFilter',
+      'hodAuditActionFilter',
+      'hodAuditStatusFilter',
+      'hodAuditRoleFilter',
+      'hodAuditDateFilter',
+      'hodAuditRollFilter',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    loadHodAuditLogs();
+  });
   document.getElementById('loadDailyReportBtn').addEventListener('click', loadDailyReport);
+
+  document.getElementById('dailyYearFilter')?.addEventListener('change', () => {
+    const year = document.getElementById('dailyYearFilter').value;
+    populateSectionSelect(year, document.getElementById('dailySectionFilter'));
+    loadDailyReport();
+  });
+
+  document.getElementById('dailySectionFilter')?.addEventListener('change', loadDailyReport);
+  document.getElementById('dailyStartDate')?.addEventListener('change', loadDailyReport);
+  document.getElementById('dailyEndDate')?.addEventListener('change', loadDailyReport);
+
+  document.querySelectorAll('.daily-quick-range').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const istNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      const fmt = (d) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const end = new Date(istNow);
+      const start = new Date(istNow);
+      const range = btn.dataset.range;
+      if (range === 'yesterday') {
+        start.setDate(start.getDate() - 1);
+        end.setDate(end.getDate() - 1);
+      } else if (range === '7days') {
+        start.setDate(start.getDate() - 6);
+      } else if (range === 'month') {
+        start.setDate(1);
+      }
+      document.getElementById('dailyStartDate').value = fmt(start);
+      document.getElementById('dailyEndDate').value = fmt(end);
+      loadDailyReport();
+    });
+  });
 
   document.getElementById('downloadCsvBtn').addEventListener('click', () => {
     const params = getFilterParams();
@@ -1096,6 +1356,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
+    if (hash === '#all-time-record') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodAllTimeRecordTab');
+      loadHodYearAllTimePreview();
+      return;
+    }
+
     if (hash === '#manage-staff') {
       overviewEl?.classList.add('d-none');
       tabsBarEl?.classList.add('d-none');
@@ -1111,6 +1380,15 @@ document.addEventListener('DOMContentLoaded', async () => {
       filterBarEl?.classList.add('d-none');
       setActivePaneOnly('hodComplaintsTab');
       hodComplaintsPanel?.loadComplaints();
+      return;
+    }
+
+    if (hash === '#audit-history') {
+      overviewEl?.classList.add('d-none');
+      tabsBarEl?.classList.add('d-none');
+      filterBarEl?.classList.add('d-none');
+      setActivePaneOnly('hodAuditTab');
+      loadHodAuditLogs();
       return;
     }
 

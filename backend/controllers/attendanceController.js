@@ -124,10 +124,15 @@ async function getAuditLogs(req, res, next) {
   try {
     const logs = await attendanceService.getAuditLogs({
       user: req.user,
+      year: req.query.year,
       sectionCode: req.query.sectionCode,
       date: req.query.date,
       rollNumber: req.query.rollNumber,
       action: req.query.action ? String(req.query.action).toUpperCase() : undefined,
+      status: req.query.status ? String(req.query.status).toUpperCase() : undefined,
+      performedByRole: req.query.performedByRole
+        ? String(req.query.performedByRole).toUpperCase()
+        : undefined,
       limit: req.query.limit,
     });
 

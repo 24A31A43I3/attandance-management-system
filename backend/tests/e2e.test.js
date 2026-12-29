@@ -49,7 +49,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     await connectDB(uri);
     const seedRes = await seedDatabase({ includeStudents: true, includeUsers: true });
     assert.equal(seedRes.sectionsCount, 9);
-    assert.equal(seedRes.studentsInserted, 643);
+    assert.equal(seedRes.studentsInserted, 644);
 
     todayIST = getTodayIST();
     adminAuth = await loginAs('admin');
@@ -107,9 +107,9 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     }
   });
 
-  it('verifies 9 sections (II, III & IV year), 643 students, 2nd & 4th-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
+  it('verifies 9 sections (II, III & IV year), 644 students, 2nd & 4th-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
     const total = await Student.countDocuments();
-    assert.equal(total, 643);
+    assert.equal(total, 644);
 
     const s2a = await Student.findOne({ rollNumber: '25A31A4301' }).lean();
     assert.equal(s2a.sectionCode, 'II-A');
@@ -226,6 +226,29 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       '25A35A4313',
       '25A35A4318',
     ]);
+
+    // Verify III-C disambiguates J1 (24A31A43J1) vs old-j1/OLDj1/Old-j1 (23A31A43J1)
+    const res3cOld = await request(app)
+      .post('/api/attendance/preview')
+      .set('Authorization', `Bearer ${cr3cAuth.token}`)
+      .send({
+        sectionCode: 'III-C',
+        suffixInput: 'j1, Old-j1',
+        selectedStatus: 'ABSENT',
+      });
+    assert.equal(res3cOld.status, 200);
+    assert.deepEqual(res3cOld.body.data.enteredRollNumbers, ['24A31A43J1', '23A31A43J1']);
+
+    const res3cOldCompact = await request(app)
+      .post('/api/attendance/preview')
+      .set('Authorization', `Bearer ${cr3cAuth.token}`)
+      .send({
+        sectionCode: 'III-C',
+        suffixInput: 'oldj1',
+        selectedStatus: 'PRESENT',
+      });
+    assert.equal(res3cOldCompact.status, 200);
+    assert.deepEqual(res3cOldCompact.body.data.enteredRollNumbers, ['23A31A43J1']);
   });
 
   it('rejects incomplete attendance submission and prevents duplicate finalized submission', async () => {
@@ -347,7 +370,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .set('Authorization', `Bearer ${hodAuth.token}`);
 
     assert.equal(overviewRes.status, 200);
-    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 643);
+    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 644);
     assert.equal(overviewRes.body.data.department.presentCount, 64);
     assert.equal(overviewRes.body.data.department.absentCount, 8);
 
@@ -363,6 +386,13 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     assert.equal(hodRollHist.status, 200);
     assert.equal(hodRollHist.body.data.records.length, 1);
 
+    const hodAuditModified = await request(app)
+      .get('/api/attendance/audit-logs?action=CORRECTION&status=PRESENT&performedByRole=TEACHER&year=III')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(hodAuditModified.status, 200);
+    assert.ok(hodAuditModified.body.data.logs.length >= 1);
+    assert.ok(hodAuditModified.body.data.logs.every((l) => l.action === 'CORRECTION' && l.newStatus === 'PRESENT'));
+
     const csvRes = await request(app)
       .get(`/api/hod/export/csv?date=${todayIST}`)
       .set('Authorization', `Bearer ${hodAuth.token}`);
@@ -372,6 +402,11 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .get(`/api/hod/export/excel?date=${todayIST}`)
       .set('Authorization', `Bearer ${hodAuth.token}`);
     assert.equal(xlsxRes.status, 200);
+
+    const yearAllTimeRes = await request(app)
+      .get('/api/hod/export/year-all-time/excel?year=III')
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(yearAllTimeRes.status, 200);
   });
 
   it('allows CR/GR created by HOD to change their password after login', async () => {
@@ -845,5 +880,65 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .send({ identifier: '24a31a43d3', password: defaultStuPwd });
     assert.equal(revertedLogin.status, 200);
     assert.equal(revertedLogin.body.data.user.role, 'STUDENT');
+  });
+
+  it('marks unsubmitted sections ABSENT after 4 PM IST when any section posted, counts it as working day for all, and lets HOD modify', async () => {
+    // At 5 PM IST (TEST_IST_HOUR = '17'), III-A already posted todayIST; III-B did not post before 4 PM
+    process.env.TEST_IST_HOUR = '17';
+    try {
+      const overviewAfter4 = await request(app)
+        .get(`/api/hod/overview?date=${todayIST}`)
+        .set('Authorization', `Bearer ${hodAuth.token}`);
+      assert.equal(overviewAfter4.status, 200);
+
+      const sec3b = overviewAfter4.body.data.sections.find((s) => s.code === 'III-B');
+      assert.equal(sec3b.isFinalized, true);
+      assert.equal(sec3b.absentCount, 72);
+      assert.equal(sec3b.presentCount, 0);
+
+      // III-B student portal counts todayIST as a working day with ABSENT status
+      const stu3b = await Student.findOne({ sectionCode: 'III-B' }).lean();
+      const autoRec = await Attendance.findOne({ student: stu3b._id, date: todayIST });
+      assert.ok(autoRec);
+      assert.equal(autoRec.status, 'ABSENT');
+      assert.equal(autoRec.submittedByRole, 'SYSTEM');
+
+      // HOD can modify the auto-absent record to PRESENT
+      const hodMod = await request(app)
+        .patch(`/api/attendance/${autoRec._id}/correct`)
+        .set('Authorization', `Bearer ${hodAuth.token}`)
+        .send({ newStatus: 'PRESENT', reason: 'HOD verified student presence after 4 PM cutoff' });
+      assert.equal(hodMod.status, 200);
+      assert.equal(hodMod.body.data.attendance.status, 'PRESENT');
+      assert.equal(hodMod.body.data.attendance.lastModifiedByRole, 'HOD');
+    } finally {
+      process.env.TEST_IST_HOUR = '10';
+    }
+  });
+
+  it('declares a day as NOT a working day if none of the sections submitted attendance', async () => {
+    const emptyWeekday = '2026-01-15'; // Thursday with 0 attendance submissions
+    const Holiday = require('../models/Holiday');
+    const { checkDayWorkingStatus, getWorkingDatesSet } = require('../services/holidayService');
+
+    const overviewEmpty = await request(app)
+      .get(`/api/hod/overview?date=${emptyWeekday}`)
+      .set('Authorization', `Bearer ${hodAuth.token}`);
+    assert.equal(overviewEmpty.status, 200);
+
+    // No ABSENT records created when 0 sections posted
+    const countOnEmptyDay = await Attendance.countDocuments({ date: emptyWeekday });
+    assert.equal(countOnEmptyDay, 0);
+
+    // Automatically declared as HOLIDAY / Not a Working Day
+    const dayStatus = await checkDayWorkingStatus(emptyWeekday);
+    assert.equal(dayStatus.isWorkingDay, false);
+    assert.equal(dayStatus.isHoliday, true);
+
+    const workingSet = await getWorkingDatesSet([emptyWeekday]);
+    assert.equal(workingSet.has(emptyWeekday), false);
+
+    // Cleanup test holiday
+    await Holiday.deleteMany({ date: emptyWeekday });
   });
 });

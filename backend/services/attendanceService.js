@@ -7,10 +7,13 @@ const { runWithOptionalTransaction } = require('../config/db');
 const { ATTENDANCE_STATUS, DEFAULT_SESSION, ROLES } = require('../config/constants');
 const { getTodayIST, isFutureDateIST, isWithinTeacherAttendanceWindow } = require('../utils/dateUtils');
 const { checkDayWorkingStatus, getWorkingDatesSet } = require('./holidayService');
+const { finalizeUnsubmittedWorkingDays } = require('./autoAbsentService');
 const {
   LATERAL_SHORTHAND_REGEX,
+  OLD_SHORTHAND_REGEX,
   FULL_ROLL_REGEX,
   parseAndValidateSuffixInput,
+  sortSectionStudents,
 } = require('../utils/rollNumberUtils');
 const AppError = require('../utils/AppError');
 
@@ -70,9 +73,10 @@ function assertTeacherEditWindow(user) {
 async function previewSuffixes({ user, sectionCode, suffixInput, selectedStatus }) {
   const section = await getSectionOrThrow(sectionCode);
   assertTeacherAllottedToSection(user, section);
-  const students = await Student.find({ sectionCode: section.code, isActive: true })
+  const rawStudents = await Student.find({ sectionCode: section.code, isActive: true })
     .sort({ rollNumber: 1 })
     .lean();
+  const students = sortSectionStudents(rawStudents, section.rollPrefix);
 
   if (students.length === 0) {
     throw new AppError(`No registered students found for section ${section.code}.`, 400);
@@ -115,12 +119,25 @@ async function previewSuffixes({ user, sectionCode, suffixInput, selectedStatus 
       const list = studentsBySuffix.get(suf) || [];
       return list.find((s) => s.rollNumber.includes('35A')) || null;
     }
+    const oldMatch = token.match(OLD_SHORTHAND_REGEX);
+    if (oldMatch) {
+      const suf = oldMatch[1];
+      const list = studentsBySuffix.get(suf) || [];
+      return (
+        list.find((s) => !s.rollNumber.startsWith(section.rollPrefix) && s.rollNumber.includes('31A')) ||
+        null
+      );
+    }
     const list = studentsBySuffix.get(token) || [];
     if (list.length === 0) return null;
     if (list.length === 1) return list[0];
-    // If both regular (31A) and lateral (35A) share a 2-char suffix in the same section,
-    // 2-char suffix resolves to regular student; lateral uses Lxx/LExx or full roll.
-    return list.find((s) => s.rollNumber.includes('31A')) || list[0];
+    // If current-batch regular, lateral (35A), or older-batch regular share a 2-char suffix,
+    // plain 2-char suffix resolves to the current-batch regular student first.
+    return (
+      list.find((s) => s.rollNumber.startsWith(section.rollPrefix)) ||
+      list.find((s) => s.rollNumber.includes('31A')) ||
+      list[0]
+    );
   };
 
   const resolvedStudents = [];
@@ -196,6 +213,7 @@ async function submitSectionAttendance({
   const normalizedSection = String(sectionCode || '').trim().toUpperCase();
   const attendanceDate = date || getTodayIST();
   const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({ targetDate: attendanceDate, session: attendanceSession });
 
   if ((user.role === ROLES.CR || user.role === ROLES.GR) && user.assignedSection !== normalizedSection) {
     throw new AppError(
@@ -238,9 +256,10 @@ async function submitSectionAttendance({
     );
   }
 
-  const students = await Student.find({ sectionCode: section.code, isActive: true })
+  const rawStudents = await Student.find({ sectionCode: section.code, isActive: true })
     .sort({ rollNumber: 1 })
     .lean();
+  const students = sortSectionStudents(rawStudents, section.rollPrefix);
 
   if (students.length === 0) {
     throw new AppError(`No registered students found in section ${section.code}.`, 400);
@@ -376,8 +395,9 @@ async function getSectionAttendance({ user, sectionCode, date, session = DEFAULT
   assertTeacherAllottedToSection(user, section);
   const attendanceDate = date || getTodayIST();
   const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({ targetDate: attendanceDate, session: attendanceSession });
 
-  const [students, records] = await Promise.all([
+  const [rawStudents, records] = await Promise.all([
     Student.find({ sectionCode: section.code, isActive: true })
       .sort({ rollNumber: 1 })
       .lean(),
@@ -389,6 +409,7 @@ async function getSectionAttendance({ user, sectionCode, date, session = DEFAULT
       .sort({ rollNumber: 1 })
       .lean(),
   ]);
+  const students = sortSectionStudents(rawStudents, section.rollPrefix);
 
   const recordByStudentId = new Map(records.map((r) => [r.student.toString(), r]));
   const isFinalized = records.length > 0;
@@ -607,6 +628,8 @@ async function getStudentAttendanceHistory({ user, rollNumber }) {
     assertTeacherAllottedToSection(user, section);
   }
 
+  await finalizeUnsubmittedWorkingDays();
+
   const [records, auditLogs] = await Promise.all([
     Attendance.find({ student: student._id }).sort({ date: -1, session: 1 }).lean(),
     AuditLog.find({ student: student._id }).sort({ timestamp: -1 }).lean(),
@@ -641,7 +664,17 @@ async function getStudentAttendanceHistory({ user, rollNumber }) {
   };
 }
 
-async function getAuditLogs({ user, sectionCode, date, rollNumber, action, limit = 300 }) {
+async function getAuditLogs({
+  user,
+  year,
+  sectionCode,
+  date,
+  rollNumber,
+  action,
+  status,
+  performedByRole,
+  limit = 300,
+}) {
   const filter = {};
   if (user && user.role === ROLES.TEACHER) {
     const allottedSecs = await Section.find({ classTeacher: user._id, isActive: true })
@@ -658,12 +691,19 @@ async function getAuditLogs({ user, sectionCode, date, rollNumber, action, limit
     } else {
       filter.sectionCode = { $in: allottedCodes };
     }
-  } else if (sectionCode) {
-    filter.sectionCode = String(sectionCode).trim().toUpperCase();
+  } else {
+    if (year) filter.year = String(year).trim().toUpperCase();
+    if (sectionCode) filter.sectionCode = String(sectionCode).trim().toUpperCase();
   }
   if (date) filter.date = date;
   if (action && (action === 'CREATE' || action === 'CORRECTION')) {
     filter.action = action;
+  }
+  if (status && (status === ATTENDANCE_STATUS.PRESENT || status === ATTENDANCE_STATUS.ABSENT)) {
+    filter.newStatus = status;
+  }
+  if (performedByRole) {
+    filter.performedByRole = String(performedByRole).trim().toUpperCase();
   }
   if (rollNumber) {
     const escaped = String(rollNumber)
@@ -695,6 +735,7 @@ async function getSectionCumulativeSummary({
   const section = await getSectionOrThrow(sectionCode);
   assertTeacherAllottedToSection(user, section);
   const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({ session: attendanceSession });
 
   const match = {
     sectionCode: section.code,
@@ -706,39 +747,52 @@ async function getSectionCumulativeSummary({
     if (endDate) match.date.$lte = endDate;
   }
 
-  const [students, distinctDates] = await Promise.all([
+  const [rawStudents, distinctDates] = await Promise.all([
     Student.find({ sectionCode: section.code, isActive: true })
       .sort({ rollNumber: 1 })
       .lean(),
     Attendance.distinct('date', match),
   ]);
+  const students = sortSectionStudents(rawStudents, section.rollPrefix);
 
   const workingDatesSet = await getWorkingDatesSet(distinctDates);
-  const workingDates = [...workingDatesSet];
+  const workingDates = [...workingDatesSet].sort();
 
-  const agg =
+  const [agg, dayRows] =
     workingDates.length > 0
-      ? await Attendance.aggregate([
-          { $match: { ...match, date: { $in: workingDates } } },
-          {
-            $group: {
-              _id: '$student',
-              totalDays: { $sum: 1 },
-              presentDays: {
-                $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.PRESENT] }, 1, 0] },
-              },
-              absentDays: {
-                $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.ABSENT] }, 1, 0] },
+      ? await Promise.all([
+          Attendance.aggregate([
+            { $match: { ...match, date: { $in: workingDates } } },
+            {
+              $group: {
+                _id: '$student',
+                totalDays: { $sum: 1 },
+                presentDays: {
+                  $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.PRESENT] }, 1, 0] },
+                },
+                absentDays: {
+                  $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.ABSENT] }, 1, 0] },
+                },
               },
             },
-          },
+          ]),
+          Attendance.find({ ...match, date: { $in: workingDates } })
+            .select('student date status')
+            .lean(),
         ])
-      : [];
+      : [[], []];
 
   const statsByStudent = new Map(agg.map((row) => [row._id.toString(), row]));
+  const dailyByStudent = new Map();
+  for (const row of dayRows) {
+    const sid = row.student.toString();
+    if (!dailyByStudent.has(sid)) dailyByStudent.set(sid, {});
+    dailyByStudent.get(sid)[row.date] = row.status;
+  }
 
   const records = students.map((s) => {
-    const stat = statsByStudent.get(s._id.toString());
+    const sid = s._id.toString();
+    const stat = statsByStudent.get(sid);
     const presentDays = stat ? stat.presentDays : 0;
     const absentDays = stat ? stat.absentDays : 0;
     const totalDays = stat ? stat.totalDays : 0;
@@ -754,6 +808,7 @@ async function getSectionCumulativeSummary({
       absentDays,
       totalDays,
       attendancePercentage,
+      dailyStatuses: dailyByStudent.get(sid) || {},
     };
   });
 
@@ -766,6 +821,7 @@ async function getSectionCumulativeSummary({
     session: attendanceSession,
     startDate: startDate || null,
     endDate: endDate || null,
+    workingDates,
     totalWorkingDays: workingDates.length,
     totalStudents: students.length,
     records,
@@ -797,6 +853,7 @@ async function crGrOneTimeEditAttendance({
 
   const attendanceDate = date || getTodayIST();
   const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({ targetDate: attendanceDate, session: attendanceSession });
   assertNoFutureDate(attendanceDate);
   assertTeacherEditWindow(user);
 
@@ -843,9 +900,10 @@ async function crGrOneTimeEditAttendance({
     );
   }
 
-  const students = await Student.find({ sectionCode: section.code, isActive: true })
+  const rawStudents = await Student.find({ sectionCode: section.code, isActive: true })
     .sort({ rollNumber: 1 })
     .lean();
+  const students = sortSectionStudents(rawStudents, section.rollPrefix);
 
   if (!Array.isArray(records) || records.length !== students.length) {
     throw new AppError(

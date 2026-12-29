@@ -2,6 +2,7 @@ const Student = require('../models/Student');
 const Attendance = require('../models/Attendance');
 const Complaint = require('../models/Complaint');
 const { getWorkingDatesSet } = require('./holidayService');
+const { finalizeUnsubmittedWorkingDays } = require('./autoAbsentService');
 const AppError = require('../utils/AppError');
 
 async function findStudentForUser(user) {
@@ -22,6 +23,7 @@ async function findStudentForUser(user) {
 
 async function getMyAttendanceHistory(user) {
   const student = await findStudentForUser(user);
+  await finalizeUnsubmittedWorkingDays();
 
   const records = await Attendance.find({ student: student._id })
     .populate('submittedBy', 'name role')

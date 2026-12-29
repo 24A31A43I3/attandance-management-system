@@ -98,7 +98,9 @@ function renderSidebarAndTopbar(user, pageTitle, activeNav) {
       items: [
         { id: 'hod-day', href: '/hod.html#day-records', icon: 'bi-check2-square', label: 'All Present (Day)' },
         { id: 'hod-roll', href: '/hod.html#roll-history', icon: 'bi-person-vcard', label: 'Roll No History' },
+        { id: 'hod-all-time', href: '/hod.html#all-time-record', icon: 'bi-file-earmark-spreadsheet', label: 'All-Time Record' },
         { id: 'hod-daily', href: '/hod.html#daily-reports', icon: 'bi-calendar3', label: 'Daily Reports' },
+        { id: 'hod-audit', href: '/hod.html#audit-history', icon: 'bi-shield-check', label: 'Audit History' },
       ],
     });
     navGroups.push({

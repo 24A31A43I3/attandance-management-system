@@ -45,7 +45,7 @@ const ATTENDANCE_STATUS = Object.freeze({
 const DEFAULT_SESSION = 'DAILY';
 const DEPARTMENT_NAME = 'Department of Artificial Intelligence (II, III & IV Year)';
 const SECTION_CAPACITY = 72;
-const TOTAL_DEPARTMENT_STRENGTH = 643;
+const TOTAL_DEPARTMENT_STRENGTH = 644;
 const IST_TIMEZONE = 'Asia/Kolkata';
 
 module.exports = {

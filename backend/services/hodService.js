@@ -5,6 +5,8 @@ const User = require('../models/User');
 const { ATTENDANCE_STATUS, DEFAULT_SESSION, ROLES, SECTION_CODES, YEARS } = require('../config/constants');
 const env = require('../config/env');
 const { getTodayIST } = require('../utils/dateUtils');
+const { sortSectionStudents } = require('../utils/rollNumberUtils');
+const { finalizeUnsubmittedWorkingDays } = require('./autoAbsentService');
 const AppError = require('../utils/AppError');
 
 /**
@@ -13,6 +15,11 @@ const AppError = require('../utils/AppError');
 async function getDepartmentOverview({ date, year, sectionCode, session = DEFAULT_SESSION }) {
   const targetDate = date || getTodayIST();
   const targetSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({
+    targetDate,
+    session: targetSession,
+    autoDeclareHoliday: true,
+  });
 
   const sectionFilter = { isActive: true };
   if (year) sectionFilter.year = String(year).trim().toUpperCase();
@@ -159,7 +166,7 @@ async function getSectionAbsentees({ sectionCode, date, session = DEFAULT_SESSIO
     throw new AppError(`Section ${code} not found.`, 404);
   }
 
-  const [totalStudents, allDateRecords, absentees] = await Promise.all([
+  const [totalStudents, allDateRecords, rawAbsentees] = await Promise.all([
     Student.countDocuments({ sectionCode: code, isActive: true }),
     Attendance.countDocuments({ sectionCode: code, date: targetDate, session: targetSession }),
     Attendance.find({
@@ -172,6 +179,7 @@ async function getSectionAbsentees({ sectionCode, date, session = DEFAULT_SESSIO
       .sort({ rollNumber: 1 })
       .lean(),
   ]);
+  const absentees = sortSectionStudents(rawAbsentees, section.rollPrefix);
 
   const isFinalized = allDateRecords > 0;
 
@@ -264,6 +272,11 @@ async function getDayAttendanceRecords({
 }) {
   const targetDate = date || getTodayIST();
   const targetSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  await finalizeUnsubmittedWorkingDays({
+    targetDate,
+    session: targetSession,
+    autoDeclareHoliday: true,
+  });
 
   const match = {
     date: targetDate,
@@ -282,10 +295,11 @@ async function getDayAttendanceRecords({
     match.rollNumber = { $regex: escaped, $options: 'i' };
   }
 
-  const records = await Attendance.find(match)
+  const rawRecords = await Attendance.find(match)
     .populate('student', 'name suffix')
     .sort({ sectionCode: 1, rollNumber: 1 })
     .lean();
+  const records = sortSectionStudents(rawRecords);
 
   const presentCount = records.filter((r) => r.status === ATTENDANCE_STATUS.PRESENT).length;
   const absentCount = records.filter((r) => r.status === ATTENDANCE_STATUS.ABSENT).length;

@@ -1,6 +1,15 @@
 const Holiday = require('../models/Holiday');
-const { isSundayIST, isValidDateString } = require('../utils/dateUtils');
+const Attendance = require('../models/Attendance');
+const { getTodayIST, getISTHourMinute, isSundayIST, isValidDateString } = require('../utils/dateUtils');
 const AppError = require('../utils/AppError');
+
+function isAfter4PMCutoffIST() {
+  if (process.env.NODE_ENV === 'test' && process.env.TEST_IST_HOUR !== undefined) {
+    return Number(process.env.TEST_IST_HOUR) >= 16;
+  }
+  const { totalMinutes } = getISTHourMinute(new Date());
+  return totalMinutes > 16 * 60;
+}
 
 async function checkDayWorkingStatus(dateStr) {
   const override = await Holiday.findOne({ date: dateStr }).lean();
@@ -36,18 +45,32 @@ async function checkDayWorkingStatus(dateStr) {
 
 /**
  * Given an array of YYYY-MM-DD strings, returns a Set of dates that count as working days.
+ * A past day (or today after 4:00 PM IST) where NO section submitted attendance is NOT a working day.
  */
 async function getWorkingDatesSet(dateStrings = []) {
   const uniqueDates = [...new Set(dateStrings.filter(Boolean))];
   if (uniqueDates.length === 0) return new Set();
 
-  const overrides = await Holiday.find({ date: { $in: uniqueDates } }).lean();
+  const todayIST = getTodayIST();
+  const after4PM = isAfter4PMCutoffIST();
+
+  const [overrides, submittedDates] = await Promise.all([
+    Holiday.find({ date: { $in: uniqueDates } }).lean(),
+    Attendance.distinct('date', {
+      date: { $in: uniqueDates },
+      submittedByRole: { $ne: 'SYSTEM' },
+    }),
+  ]);
   const overrideMap = new Map(overrides.map((o) => [o.date, o.type]));
+  const submittedSet = new Set(submittedDates);
 
   const workingSet = new Set();
   for (const d of uniqueDates) {
     const ov = overrideMap.get(d);
     if (ov === 'HOLIDAY') continue;
+    if ((d < todayIST || (d === todayIST && after4PM)) && !submittedSet.has(d)) {
+      continue;
+    }
     if (ov === 'WORKING_DAY') {
       workingSet.add(d);
       continue;

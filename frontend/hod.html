@@ -113,31 +113,11 @@
           </div>
         </div>
 
-        <!-- Tabs: Section Overview vs Day Attendance vs Roll No History vs Daily Report -->
+        <!-- Section-Wise Overview Header Tab -->
         <ul class="nav nav-tabs mb-3" id="hodMainTabs">
           <li class="nav-item">
             <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#hodSectionsTab" type="button">
               Section-Wise Overview
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodDayRecordsTab" type="button" id="hodDayRecordsTabBtn">
-              All Members Attendance (Day)
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodRollHistoryTab" type="button">
-              Roll No History
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodDailyTab" type="button" id="hodDailyTabBtn">
-              Daily Reports
-            </button>
-          </li>
-          <li class="nav-item">
-            <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#hodComplaintsTab" type="button" id="hodComplaintsTabBtn">
-              <i class="bi bi-chat-left-text me-1"></i> Student Complaints
             </button>
           </li>
         </ul>
@@ -213,18 +193,83 @@
             <div id="hodRollHistoryResult"></div>
           </div>
 
+          <div class="tab-pane fade" id="hodAllTimeRecordTab">
+            <div class="card mb-3 border-success border-opacity-25">
+              <div class="card-header bg-white fw-bold text-success">
+                <i class="bi bi-file-earmark-excel me-1"></i> Year-Wise All-Time Attendance Export (3 Section Tabs in 1 Excel)
+              </div>
+              <div class="card-body d-flex flex-wrap gap-2 align-items-end">
+                <div>
+                  <label class="form-label small fw-semibold">Year</label>
+                  <select id="hodYearExportSelect" class="form-select form-select-sm" style="width: 190px;">
+                    <option value="II">II Year (II-A, II-B, II-C)</option>
+                    <option value="III" selected>III Year (III-A, III-B, III-C)</option>
+                    <option value="IV">IV Year (IV-A, IV-B, IV-C)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">From Date (Optional)</label>
+                  <input type="date" id="hodYearExportStart" class="form-control form-control-sm" />
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold">To Date (Optional)</label>
+                  <input type="date" id="hodYearExportEnd" class="form-control form-control-sm" />
+                </div>
+                <button id="hodYearPreviewApplyBtn" class="btn btn-sm btn-primary fw-semibold">
+                  <i class="bi bi-funnel me-1"></i> Apply
+                </button>
+                <button id="hodDownloadYearExcelBtn" class="btn btn-sm btn-success fw-semibold">
+                  <i class="bi bi-download me-1"></i> Download Year Excel (3 Tabs)
+                </button>
+              </div>
+            </div>
+            <div id="hodYearAllTimePreviewContainer"></div>
+          </div>
+
           <div class="tab-pane fade" id="hodDailyTab">
             <div class="card mb-3">
               <div class="card-body d-flex flex-wrap gap-2 align-items-end">
                 <div>
-                  <label class="form-label small fw-semibold">Start Date</label>
+                  <label class="form-label small fw-semibold mb-1">Start Date</label>
                   <input type="date" id="dailyStartDate" class="form-control form-control-sm" />
                 </div>
                 <div>
-                  <label class="form-label small fw-semibold">End Date</label>
+                  <label class="form-label small fw-semibold mb-1">End Date</label>
                   <input type="date" id="dailyEndDate" class="form-control form-control-sm" />
                 </div>
-                <button id="loadDailyReportBtn" class="btn btn-sm btn-primary">Load Daily Report</button>
+                <div>
+                  <label class="form-label small fw-semibold mb-1">Year</label>
+                  <select id="dailyYearFilter" class="form-select form-select-sm">
+                    <option value="">All Years (II, III &amp; IV)</option>
+                    <option value="II">II Year</option>
+                    <option value="III">III Year</option>
+                    <option value="IV">IV Year</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label small fw-semibold mb-1">Section</label>
+                  <select id="dailySectionFilter" class="form-select form-select-sm">
+                    <option value="">All 9 Sections</option>
+                    <option value="II-A">II-A</option>
+                    <option value="II-B">II-B</option>
+                    <option value="II-C">II-C</option>
+                    <option value="III-A">III-A</option>
+                    <option value="III-B">III-B</option>
+                    <option value="III-C">III-C</option>
+                    <option value="IV-A">IV-A</option>
+                    <option value="IV-B">IV-B</option>
+                    <option value="IV-C">IV-C</option>
+                  </select>
+                </div>
+                <button id="loadDailyReportBtn" class="btn btn-sm btn-primary">
+                  <i class="bi bi-funnel me-1"></i> Apply / Load
+                </button>
+                <div class="btn-group btn-group-sm ms-lg-auto" role="group" aria-label="Quick Date Filters">
+                  <button type="button" class="btn btn-outline-secondary daily-quick-range" data-range="today">Today</button>
+                  <button type="button" class="btn btn-outline-secondary daily-quick-range" data-range="yesterday">Yesterday</button>
+                  <button type="button" class="btn btn-outline-secondary daily-quick-range" data-range="7days">Last 7 Days</button>
+                  <button type="button" class="btn btn-outline-secondary daily-quick-range" data-range="month">This Month</button>
+                </div>
               </div>
             </div>
             <div class="card">
@@ -380,6 +425,106 @@
 
           <div class="tab-pane fade" id="hodComplaintsTab">
             <div id="hodComplaintsContainer"></div>
+          </div>
+
+          <div class="tab-pane fade" id="hodAuditTab">
+            <div class="card mb-3">
+              <div class="card-body">
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Year</label>
+                    <select id="hodAuditYearFilter" class="form-select form-select-sm">
+                      <option value="">All Years</option>
+                      <option value="II">II Year</option>
+                      <option value="III">III Year</option>
+                      <option value="IV">IV Year</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Section</label>
+                    <select id="hodAuditSectionFilter" class="form-select form-select-sm">
+                      <option value="">All Sections</option>
+                      <option value="II-A">II-A</option>
+                      <option value="II-B">II-B</option>
+                      <option value="II-C">II-C</option>
+                      <option value="III-A">III-A</option>
+                      <option value="III-B">III-B</option>
+                      <option value="III-C">III-C</option>
+                      <option value="IV-A">IV-A</option>
+                      <option value="IV-B">IV-B</option>
+                      <option value="IV-C">IV-C</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Action</label>
+                    <select id="hodAuditActionFilter" class="form-select form-select-sm">
+                      <option value="">All Actions</option>
+                      <option value="CORRECTION">Modified Only</option>
+                      <option value="CREATE">Initial Submission</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Status</label>
+                    <select id="hodAuditStatusFilter" class="form-select form-select-sm">
+                      <option value="">All (Present &amp; Absent)</option>
+                      <option value="PRESENT">Present</option>
+                      <option value="ABSENT">Absent</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">By Role</label>
+                    <select id="hodAuditRoleFilter" class="form-select form-select-sm">
+                      <option value="">All Roles</option>
+                      <option value="HOD">HOD</option>
+                      <option value="TEACHER">Teacher</option>
+                      <option value="CR">CR</option>
+                      <option value="GR">GR</option>
+                    </select>
+                  </div>
+                  <div class="col-md-2 col-6">
+                    <label class="form-label small fw-semibold">Date (IST)</label>
+                    <input type="date" id="hodAuditDateFilter" class="form-control form-control-sm" />
+                  </div>
+                  <div class="col-md-3 col-6">
+                    <label class="form-label small fw-semibold">Roll Number</label>
+                    <input type="text" id="hodAuditRollFilter" class="form-control form-control-sm text-uppercase font-monospace" placeholder="e.g., 24A31A43D3" />
+                  </div>
+                  <div class="col-md-3 col-6 d-flex gap-2">
+                    <button id="hodLoadAuditBtn" class="btn btn-sm btn-primary flex-grow-1 fw-semibold">
+                      <i class="bi bi-funnel me-1"></i> Filter Logs
+                    </button>
+                    <button id="hodClearAuditBtn" class="btn btn-sm btn-outline-secondary" title="Reset Filters">
+                      Clear
+                    </button>
+                  </div>
+                  <div class="col-md-6 text-md-end small text-muted" id="hodAuditCountLabel">
+                    Showing 0 audit log(s)
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Timestamp (IST)</th>
+                      <th>Roll Number</th>
+                      <th>Section</th>
+                      <th>Date</th>
+                      <th>Action</th>
+                      <th>Change</th>
+                      <th>Performed By</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody id="hodAuditBody">
+                    <tr><td colspan="8" class="text-center py-4 text-muted">Click Audit History or Filter Logs to view records.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
           <!-- Management: Manage Students (Transport & Hostel Categories) -->

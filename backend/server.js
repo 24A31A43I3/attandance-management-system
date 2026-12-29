@@ -1,6 +1,7 @@
 const env = require('./config/env');
 const { connectDB } = require('./config/db');
 const { seedDatabase } = require('./scripts/seed');
+const { finalizeUnsubmittedWorkingDays } = require('./services/autoAbsentService');
 const app = require('./app');
 
 async function startWithMemoryFallback() {
@@ -79,6 +80,15 @@ async function startServer() {
     app.listen(env.port, () => {
       console.log(`AI Department Attendance System running on http://localhost:${env.port}`);
       startAutoPing();
+      finalizeUnsubmittedWorkingDays({ autoDeclareHoliday: true }).catch((e) =>
+        console.warn('[Auto-Absent] Startup check failed:', e.message)
+      );
+      const autoAbsentTimer = setInterval(() => {
+        finalizeUnsubmittedWorkingDays({ autoDeclareHoliday: true }).catch((e) =>
+          console.warn('[Auto-Absent] Periodic check failed:', e.message)
+        );
+      }, 5 * 60 * 1000);
+      autoAbsentTimer.unref();
     });
   } catch (err) {
     console.error('Failed to start server:', err.message);
