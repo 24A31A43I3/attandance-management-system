@@ -138,7 +138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('hodSingleSectionContent')?.addEventListener('click', async (e) => {
     const card = e.target.closest('[data-section]');
     if (!card) return;
-    await openSectionAbsenteesModal(card.getAttribute('data-section'));
+    await openSectionRosterModal(card.getAttribute('data-section'));
   });
 
   function restoreFullDashboard() {
@@ -325,10 +325,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       .join('');
   }
 
-  document.getElementById('sectionsGrid').addEventListener('click', async (e) => {
-    const card = e.target.closest('[data-section]');
-    if (!card) return;
-    const sectionCode = card.getAttribute('data-section');
+  async function openSectionRosterModal(sectionCode) {
+    if (!sectionCode) return;
     const date = document.getElementById('hodDateFilter').value;
 
     try {
@@ -380,6 +378,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     } finally {
       setLoading(false);
     }
+  }
+
+  document.getElementById('sectionsGrid').addEventListener('click', async (e) => {
+    const card = e.target.closest('[data-section]');
+    if (!card) return;
+    await openSectionRosterModal(card.getAttribute('data-section'));
   });
 
   async function loadDayRecords() {
