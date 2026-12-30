@@ -22,12 +22,50 @@ function isAfter4PMCutoffIST() {
  * any section that has not posted attendance is automatically marked ABSENT for all
  * its students so HOD can review/modify them and all portals reflect the working day.
  */
-async function finalizeUnsubmittedWorkingDays({
+const inFlightFinalize = new Map();
+const recentFinalizeCache = new Map();
+const FINALIZE_CACHE_TTL_MS = 60 * 1000;
+
+async function finalizeUnsubmittedWorkingDays(opts = {}) {
+  const { targetDate = null, session = DEFAULT_SESSION, autoDeclareHoliday = false } = opts;
+  const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
+  const key = `${attendanceSession}:${targetDate || 'ALL'}:${Boolean(autoDeclareHoliday)}`;
+
+  if (process.env.NODE_ENV !== 'test') {
+    const cachedAt = recentFinalizeCache.get(key);
+    if (cachedAt && Date.now() - cachedAt < FINALIZE_CACHE_TTL_MS) {
+      return 0;
+    }
+  }
+
+  if (inFlightFinalize.has(key)) {
+    return inFlightFinalize.get(key);
+  }
+
+  const promise = _runFinalizeUnsubmittedWorkingDays({
+    targetDate,
+    attendanceSession,
+    autoDeclareHoliday,
+  })
+    .then((res) => {
+      if (process.env.NODE_ENV !== 'test') {
+        recentFinalizeCache.set(key, Date.now());
+      }
+      return res;
+    })
+    .finally(() => {
+      inFlightFinalize.delete(key);
+    });
+
+  inFlightFinalize.set(key, promise);
+  return promise;
+}
+
+async function _runFinalizeUnsubmittedWorkingDays({
   targetDate = null,
-  session = DEFAULT_SESSION,
+  attendanceSession = DEFAULT_SESSION,
   autoDeclareHoliday = false,
 } = {}) {
-  const attendanceSession = String(session || DEFAULT_SESSION).trim().toUpperCase();
   const todayIST = getTodayIST();
   const after4PM = isAfter4PMCutoffIST();
 
@@ -40,9 +78,11 @@ async function finalizeUnsubmittedWorkingDays({
     candidateDatesSet.add(todayIST);
   }
 
+  const autoAbsentStartDate = process.env.AUTO_ABSENT_START_DATE || '2026-12-29';
   const cutoffEligibleDates = [];
   for (const d of candidateDatesSet) {
     if (!d) continue;
+    if (d < autoAbsentStartDate && process.env.NODE_ENV !== 'test') continue;
     if (d < todayIST || (d === todayIST && after4PM)) {
       cutoffEligibleDates.push(d);
     }
@@ -50,30 +90,52 @@ async function finalizeUnsubmittedWorkingDays({
 
   if (cutoffEligibleDates.length === 0) return 0;
 
+  // Fetch posted sections per date in a single aggregation instead of N sequential queries
+  const postedAgg = await Attendance.aggregate([
+    { $match: { date: { $in: cutoffEligibleDates }, session: attendanceSession } },
+    {
+      $group: {
+        _id: '$date',
+        allSections: { $addToSet: '$sectionCode' },
+        nonSystemSections: {
+          $addToSet: {
+            $cond: [{ $ne: ['$submittedByRole', 'SYSTEM'] }, '$sectionCode', null],
+          },
+        },
+      },
+    },
+  ]);
+
+  const postedAllMap = new Map();
+  const postedNonSystemMap = new Map();
+  for (const row of postedAgg) {
+    postedAllMap.set(row._id, new Set(row.allSections.filter(Boolean)));
+    postedNonSystemMap.set(row._id, new Set(row.nonSystemSections.filter(Boolean)));
+  }
+
   // If no section submitted attendance on a cutoff-eligible non-Sunday date, declare it NOT a working day
   if (autoDeclareHoliday) {
-    for (const dateStr of cutoffEligibleDates) {
-      if (isSundayIST(dateStr)) continue;
-      const postedSections = await Attendance.distinct('sectionCode', {
-        date: dateStr,
-        session: attendanceSession,
-        submittedByRole: { $ne: 'SYSTEM' },
-      });
-      if (postedSections.length === 0) {
-        await Holiday.updateOne(
-          { date: dateStr },
-          {
-            $setOnInsert: {
-              date: dateStr,
-              type: 'HOLIDAY',
-              reason: 'Not a Working Day (No section submitted attendance)',
-              createdBy: null,
-              createdByName: 'System',
+    const emptyDates = cutoffEligibleDates.filter(
+      (dateStr) => !isSundayIST(dateStr) && (postedNonSystemMap.get(dateStr)?.size || 0) === 0
+    );
+    if (emptyDates.length > 0) {
+      await Promise.all(
+        emptyDates.map((dateStr) =>
+          Holiday.updateOne(
+            { date: dateStr },
+            {
+              $setOnInsert: {
+                date: dateStr,
+                type: 'HOLIDAY',
+                reason: 'Not a Working Day (No section submitted attendance)',
+                createdBy: null,
+                createdByName: 'System',
+              },
             },
-          },
-          { upsert: true }
-        );
-      }
+            { upsert: true }
+          )
+        )
+      );
     }
   }
 
@@ -89,15 +151,11 @@ async function finalizeUnsubmittedWorkingDays({
   let totalInserted = 0;
 
   for (const dateStr of workingDates) {
-    const postedSections = await Attendance.distinct('sectionCode', {
-      date: dateStr,
-      session: attendanceSession,
-    });
+    const postedSet = postedAllMap.get(dateStr) || new Set();
 
     // Only treat as a working day if at least 1 section posted attendance on that date
-    if (postedSections.length === 0) continue;
+    if (postedSet.size === 0) continue;
 
-    const postedSet = new Set(postedSections);
     const unsubmittedSections = allSections.filter((s) => !postedSet.has(s.code));
     if (unsubmittedSections.length === 0) continue;
 

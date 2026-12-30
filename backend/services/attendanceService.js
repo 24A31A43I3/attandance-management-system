@@ -758,36 +758,28 @@ async function getSectionCumulativeSummary({
   const workingDatesSet = await getWorkingDatesSet(distinctDates);
   const workingDates = [...workingDatesSet].sort();
 
-  const [agg, dayRows] =
+  const dayRows =
     workingDates.length > 0
-      ? await Promise.all([
-          Attendance.aggregate([
-            { $match: { ...match, date: { $in: workingDates } } },
-            {
-              $group: {
-                _id: '$student',
-                totalDays: { $sum: 1 },
-                presentDays: {
-                  $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.PRESENT] }, 1, 0] },
-                },
-                absentDays: {
-                  $sum: { $cond: [{ $eq: ['$status', ATTENDANCE_STATUS.ABSENT] }, 1, 0] },
-                },
-              },
-            },
-          ]),
-          Attendance.find({ ...match, date: { $in: workingDates } })
-            .select('student date status')
-            .lean(),
-        ])
-      : [[], []];
+      ? await Attendance.find({ ...match, date: { $in: workingDates } })
+          .select('student date status')
+          .lean()
+      : [];
 
-  const statsByStudent = new Map(agg.map((row) => [row._id.toString(), row]));
+  const statsByStudent = new Map();
   const dailyByStudent = new Map();
   for (const row of dayRows) {
     const sid = row.student.toString();
     if (!dailyByStudent.has(sid)) dailyByStudent.set(sid, {});
     dailyByStudent.get(sid)[row.date] = row.status;
+
+    let stat = statsByStudent.get(sid);
+    if (!stat) {
+      stat = { totalDays: 0, presentDays: 0, absentDays: 0 };
+      statsByStudent.set(sid, stat);
+    }
+    stat.totalDays += 1;
+    if (row.status === ATTENDANCE_STATUS.PRESENT) stat.presentDays += 1;
+    else if (row.status === ATTENDANCE_STATUS.ABSENT) stat.absentDays += 1;
   }
 
   const records = students.map((s) => {

@@ -65,7 +65,7 @@ const attendanceSchema = new mongoose.Schema(
     submittedByRole: {
       type: String,
       required: true,
-      enum: [ROLES.CR, ROLES.GR, ROLES.TEACHER, 'SYSTEM'],
+      enum: [...ALL_ROLES, 'SYSTEM'],
     },
     submittedAt: {
       type: Date,

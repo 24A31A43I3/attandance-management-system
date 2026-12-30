@@ -168,7 +168,7 @@ function populateSectionSummarySheet(sheet, summary, headingText = null) {
     ...workingDates.map((d) => ({
       key: `date_${d}`,
       header: formatDMY(d),
-      width: 13,
+      width: 6.5,
     })),
     { key: 'presentTotal', header: 'Present / Working Days', width: 24 },
     { key: 'absentDays', header: 'Absent Days', width: 14 },
@@ -192,6 +192,13 @@ function populateSectionSummarySheet(sheet, summary, headingText = null) {
   const headerRow = sheet.addRow(colDefs.map((c) => c.header));
   headerRow.font = { bold: true };
   headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
+  workingDates.forEach((_d, dIdx) => {
+    headerRow.getCell(4 + dIdx).alignment = {
+      horizontal: 'left',
+      vertical: 'middle',
+      wrapText: false,
+    };
+  });
 
   summary.records.forEach((rec, index) => {
     const rowValues = [

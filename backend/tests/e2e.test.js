@@ -49,7 +49,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     await connectDB(uri);
     const seedRes = await seedDatabase({ includeStudents: true, includeUsers: true });
     assert.equal(seedRes.sectionsCount, 9);
-    assert.equal(seedRes.studentsInserted, 644);
+    assert.equal(seedRes.studentsInserted, 643);
 
     todayIST = getTodayIST();
     adminAuth = await loginAs('admin');
@@ -107,9 +107,9 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
     }
   });
 
-  it('verifies 9 sections (II, III & IV year), 644 students, 2nd & 4th-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
+  it('verifies 9 sections (II, III & IV year), 643 students, 2nd & 4th-year regular/lateral roll numbers, and 3 seeded teachers (Ramesh, Sravanti, Seshu)', async () => {
     const total = await Student.countDocuments();
-    assert.equal(total, 644);
+    assert.equal(total, 643);
 
     const s2a = await Student.findOne({ rollNumber: '25A31A4301' }).lean();
     assert.equal(s2a.sectionCode, 'II-A');
@@ -370,7 +370,7 @@ describe('AI Department Attendance System - End-to-End Tests', () => {
       .set('Authorization', `Bearer ${hodAuth.token}`);
 
     assert.equal(overviewRes.status, 200);
-    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 644);
+    assert.equal(overviewRes.body.data.department.totalDepartmentStrength, 643);
     assert.equal(overviewRes.body.data.department.presentCount, 64);
     assert.equal(overviewRes.body.data.department.absentCount, 8);
 

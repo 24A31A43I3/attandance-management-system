@@ -21,13 +21,13 @@ function loadStudentNamesMap() {
 }
 
 /**
- * Generates the exact 216 2nd-year roll numbers:
- * - Regular: 25A31A4301..25A31A4399 (99) + 25A31A43A0..25A31A43J7 (98) = 197
+ * Generates the exact 215 2nd-year roll numbers:
+ * - Regular: 25A31A4301..25A31A4399 (99) + 25A31A43A0..25A31A43J7 excluding 25A31A43D4 (97) = 196
  * - Lateral: 26A35A4301..26A35A4319 (19)
  * Distributed as:
  * - II-A: 25A31A4301..25A31A4366 (66) + 26A35A4301..26A35A4306 (6) = 72
  * - II-B: 25A31A4367..25A31A43D2 (66) + 26A35A4307..26A35A4312 (6) = 72
- * - II-C: 25A31A43D3..25A31A43J7 (65) + 26A35A4313..26A35A4319 (7) = 72
+ * - II-C: 25A31A43D3, 25A31A43D5..25A31A43J7 (64) + 26A35A4313..26A35A4319 (7) = 71
  */
 function buildSecondYearStudents() {
   const regularSuffixes = [];
@@ -36,7 +36,8 @@ function buildSecondYearStudents() {
   }
   for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) {
     for (let d = 0; d <= 9; d += 1) {
-      regularSuffixes.push(`${ch}${d}`);
+      const suf = `${ch}${d}`;
+      if (suf !== 'D4') regularSuffixes.push(suf);
     }
   }
   for (let d = 0; d <= 7; d += 1) {
@@ -65,7 +66,7 @@ function buildSecondYearStudents() {
       ...lateralRollNumbers.slice(6, 12),
     ],
     'II-C': [
-      ...regularSuffixes.slice(132, 197).map((suf) => ({
+      ...regularSuffixes.slice(132, 196).map((suf) => ({
         rollNumber: `25A31A43${suf}`,
         suffix: suf,
       })),
