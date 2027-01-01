@@ -314,7 +314,15 @@ async function seedDefaultUsers() {
   }
 
   for (const u of defaultUsers) {
-    const exists = await User.findOne({ username: u.username });
+    const normalizedEmail = String(u.email).trim().toLowerCase();
+    const conditions = [
+      { username: u.username },
+      { email: normalizedEmail },
+    ];
+    if (u.role === ROLES.ADMIN || u.role === ROLES.HOD) {
+      conditions.push({ role: u.role });
+    }
+    const exists = await User.findOne({ $or: conditions });
     if (!exists) {
       await User.create(u);
     }
