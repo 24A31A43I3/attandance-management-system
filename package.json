@@ -31,11 +31,14 @@
     "express-validator": "^7.2.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5"
+    "mongoose": "^9.14.2"
   },
   "devDependencies": {
     "mongodb-memory-server": "^10.1.4",
     "nodemon": "^3.1.9",
     "supertest": "^7.0.0"
+  },
+  "overrides": {
+    "unzipper": "0.12.5"
   }
 }
