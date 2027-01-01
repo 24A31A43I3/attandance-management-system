@@ -74,11 +74,10 @@ const studentSchema = new mongoose.Schema(
   }
 );
 
-studentSchema.pre('validate', function setDefaultEmail(next) {
+studentSchema.pre('validate', function setDefaultEmail() {
   if (!this.email && this.rollNumber) {
     this.email = `${this.rollNumber.toLowerCase()}@pragati.ac.in`;
   }
-  next();
 });
 
 studentSchema.index({ sectionCode: 1, suffix: 1 });

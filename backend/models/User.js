@@ -82,21 +82,19 @@ const userSchema = new mongoose.Schema(
   }
 );
 
-userSchema.pre('validate', function (next) {
+userSchema.pre('validate', function () {
   if (this.role !== ROLES.CR && this.role !== ROLES.GR && this.role !== ROLES.STUDENT) {
     this.assignedSection = null;
   }
-  next();
 });
 
-userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+userSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
   const salt = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
   if (!this.isNew) {
     this.passwordChangedAt = new Date(Date.now() - 1000);
   }
-  next();
 });
 
 userSchema.methods.comparePassword = async function (candidatePassword) {

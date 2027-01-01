@@ -222,7 +222,7 @@ async function seedSections() {
     const doc = await Section.findOneAndUpdate(
       { code: cfg.code },
       { $setOnInsert: cfg },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     sections.push(doc);
   }

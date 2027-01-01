@@ -106,7 +106,7 @@ async function upsertHoliday({ date, type = 'HOLIDAY', reason = '' }, user) {
         createdByName: user.name,
       },
     },
-    { upsert: true, new: true, runValidators: true }
+    { upsert: true, returnDocument: 'after', runValidators: true }
   );
 
   return doc;
